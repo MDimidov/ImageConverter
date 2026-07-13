@@ -1,0 +1,61 @@
+using System.Text.Json;
+using ImageConverter.Core.Interfaces;
+using ImageConverter.Core.Models;
+using Microsoft.Extensions.Logging;
+
+namespace ImageConverter.Infrastructure.Configuration;
+
+public sealed class JsonSettingsService : ISettingsService
+{
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true
+    };
+
+    private readonly ILogger<JsonSettingsService> _logger;
+    private readonly string _settingsPath;
+
+    public JsonSettingsService(ILogger<JsonSettingsService> logger)
+        : this(logger, null)
+    {
+    }
+
+    public JsonSettingsService(ILogger<JsonSettingsService> logger, string? settingsPath)
+    {
+        _logger = logger;
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        _settingsPath = settingsPath ?? Path.Combine(appData, "ImageConverter", "settings.json");
+    }
+
+    public async Task<AppSettings> LoadAsync(CancellationToken cancellationToken)
+    {
+        if (!File.Exists(_settingsPath))
+        {
+            return AppSettings.Default;
+        }
+
+        try
+        {
+            await using var stream = File.OpenRead(_settingsPath);
+            var settings = await JsonSerializer.DeserializeAsync<AppSettings>(stream, SerializerOptions, cancellationToken);
+            return settings ?? AppSettings.Default;
+        }
+        catch (JsonException exception)
+        {
+            _logger.LogWarning(exception, "Invalid settings JSON detected. Falling back to defaults.");
+            return AppSettings.Default;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "Unable to read settings. Falling back to defaults.");
+            return AppSettings.Default;
+        }
+    }
+
+    public async Task SaveAsync(AppSettings settings, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
+        await using var stream = File.Create(_settingsPath);
+        await JsonSerializer.SerializeAsync(stream, settings, SerializerOptions, cancellationToken);
+    }
+}

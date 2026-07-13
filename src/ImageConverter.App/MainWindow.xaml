@@ -1,12 +1,105 @@
-﻿<Window x:Class="ImageConverter.App.MainWindow"
+<Window x:Class="ImageConverter.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:behaviors="clr-namespace:ImageConverter.App.Behaviors"
+        xmlns:converters="clr-namespace:ImageConverter.App.Converters"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:ImageConverter.App"
         mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        Title="Image Converter"
+        Width="1400"
+        Height="900"
+        MinWidth="1100"
+        MinHeight="700">
+    <Window.Resources>
+        <converters:FileSizeConverter x:Key="FileSizeConverter" />
+    </Window.Resources>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
+        <WrapPanel Margin="0,0,0,16">
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding AddFilesCommand}" Content="Add Files" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding AddFolderCommand}" Content="Add Folder" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding RemoveSelectedCommand}" Content="Remove Selected" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding ClearListCommand}" Content="Clear List" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding StartCommand}" Content="Start" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding PauseCommand}" Content="Pause" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding CancelCommand}" Content="Cancel" />
+        </WrapPanel>
+
+        <Grid Grid.Row="1" Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                <TextBlock Margin="0,0,0,6" FontWeight="SemiBold" Text="Output Mode" />
+                <ComboBox ItemsSource="{Binding OutputModes}" SelectedItem="{Binding SelectedOutputMode}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="0,0,16,0">
+                <TextBlock Margin="0,0,0,6" FontWeight="SemiBold" Text="Output Format" />
+                <ComboBox ItemsSource="{Binding OutputFormats}" SelectedItem="{Binding SelectedOutputFormat}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Margin="0,0,0,6" FontWeight="SemiBold" Text="Preset" />
+                <ComboBox DisplayMemberPath="DisplayName" ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" />
+            </StackPanel>
+            <CheckBox Grid.Column="3"
+                      VerticalAlignment="Bottom"
+                      Content="Scan folders recursively"
+                      IsChecked="{Binding RecursiveFolderScanning}" />
+        </Grid>
+
+        <Border Grid.Row="2"
+                Padding="8"
+                BorderBrush="#D0D7DE"
+                BorderThickness="1"
+                CornerRadius="8"
+                behaviors:FileDropBehavior.DropCommand="{Binding HandleDropCommand}">
+            <DataGrid ItemsSource="{Binding Files}"
+                      AutoGenerateColumns="False"
+                      CanUserAddRows="False"
+                      IsReadOnly="False"
+                      SelectionMode="Extended">
+                <DataGrid.Columns>
+                    <DataGridCheckBoxColumn Binding="{Binding IsSelected, Mode=TwoWay}" Header="Select" Width="70" />
+                    <DataGridTextColumn Binding="{Binding FileName}" Header="File Name" Width="160" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding FullPath}" Header="Full Path" Width="300" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding SourceFormat}" Header="Source Format" Width="110" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding SourceSizeBytes, Converter={StaticResource FileSizeConverter}}" Header="Source Size" Width="110" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding Width}" Header="Width" Width="80" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding Height}" Header="Height" Width="80" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding AssignedOutputFormat}" Header="Output Format" Width="120" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding AssignedPreset}" Header="Preset" Width="130" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding Status}" Header="Status" Width="100" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding WarningOrError}" Header="Warning / Error" Width="*" IsReadOnly="True" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <Grid Grid.Row="3" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock FontWeight="SemiBold" Text="Overall Progress" />
+                <ProgressBar Height="18" Margin="0,8,0,8" Maximum="100" Value="{Binding OverallProgress}" />
+                <TextBlock Text="{Binding OverallStatus}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="24,0,0,0">
+                <TextBlock Text="{Binding TotalCount, StringFormat=Total: {0}}" />
+                <TextBlock Text="{Binding ReadyCount, StringFormat=Ready: {0}}" />
+                <TextBlock Text="{Binding UnsupportedCount, StringFormat=Unsupported: {0}}" />
+                <TextBlock Text="{Binding SelectedCount, StringFormat=Selected: {0}}" />
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

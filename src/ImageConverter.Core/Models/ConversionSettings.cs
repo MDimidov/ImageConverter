@@ -1,0 +1,18 @@
+using ImageConverter.Core.Enums;
+
+namespace ImageConverter.Core.Models;
+
+public sealed class ConversionSettings
+{
+    public OutputMode OutputMode { get; set; } = OutputMode.OneFormatForAll;
+
+    public ImageFormat OutputFormat { get; set; } = ImageFormat.WebP;
+
+    public string PresetName { get; set; } = "balanced";
+
+    public int Quality { get; set; } = 85;
+
+    public MetadataPolicy MetadataPolicy { get; set; } = MetadataPolicy.PreserveEssential;
+
+    public ResizeSettings Resize { get; set; } = ResizeSettings.None;
+}
