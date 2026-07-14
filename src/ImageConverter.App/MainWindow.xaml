@@ -91,7 +91,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock FontWeight="SemiBold" Text="Overall Progress" />
-                <ProgressBar Height="18" Margin="0,8,0,8" Maximum="100" Value="{Binding OverallProgress}" />
+                <ProgressBar Height="18" Margin="0,8,0,8" Maximum="100" Value="{Binding OverallProgress, Mode=OneWay}" />
                 <TextBlock Text="{Binding OverallStatus}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Margin="24,0,0,0">
