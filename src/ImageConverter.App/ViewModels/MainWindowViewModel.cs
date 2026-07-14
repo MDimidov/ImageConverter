@@ -1,5 +1,6 @@
 using System.IO;
 using System.Collections.ObjectModel;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ImageConverter.App.Services;
@@ -20,6 +21,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IImageConversionService _imageConversionService;
     private readonly ILogger<MainWindowViewModel> _logger;
     private CancellationTokenSource? _scanCancellationTokenSource;
+    private CancellationTokenSource? _conversionCancellationTokenSource;
 
     public MainWindowViewModel(
         IFileDialogService fileDialogService,
@@ -40,8 +42,7 @@ public partial class MainWindowViewModel : ObservableObject
             ImageFormat.Jpeg,
             ImageFormat.Png,
             ImageFormat.WebP,
-            ImageFormat.Tiff,
-            ImageFormat.Gif
+            ImageFormat.Tiff
         ]);
         OutputModes = new ObservableCollection<OutputMode>(
         [
@@ -75,6 +76,9 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _isBusy;
 
     [ObservableProperty]
+    private bool _isConverting;
+
+    [ObservableProperty]
     private string _overallStatus = "Ready";
 
     public int TotalCount => Files.Count;
@@ -85,7 +89,15 @@ public partial class MainWindowViewModel : ObservableObject
 
     public int SelectedCount => Files.Count(file => file.IsSelected);
 
-    public double OverallProgress => TotalCount == 0 ? 0 : (double)ReadyCount / TotalCount * 100;
+    public int CompletedCount => Files.Count(file => file.Status == ConversionStatus.Completed);
+
+    public int FailedCount => Files.Count(file => file.Status == ConversionStatus.Failed);
+
+    public int CancelledCount => Files.Count(file => file.Status == ConversionStatus.Cancelled);
+
+    public int SkippedCount => Files.Count(file => file.Status == ConversionStatus.Skipped);
+
+    public double OverallProgress => TotalCount == 0 ? 0 : (double)(CompletedCount + FailedCount + CancelledCount + SkippedCount) / TotalCount * 100;
 
     public Task InitializeAsync(AppSettings settings, CancellationToken cancellationToken)
     {
@@ -161,24 +173,83 @@ public partial class MainWindowViewModel : ObservableObject
         RefreshSummary();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartAsync()
     {
-        OverallStatus = "Conversion is not implemented in Phase 1.";
-        if (Files.FirstOrDefault() is { } file)
+        if (!CanStart())
         {
-            _ = await _imageConversionService.ConvertAsync(file.Job, CancellationToken.None);
+            return;
+        }
+
+        _conversionCancellationTokenSource?.Dispose();
+        _conversionCancellationTokenSource = new CancellationTokenSource();
+        var token = _conversionCancellationTokenSource.Token;
+
+        try
+        {
+            IsConverting = true;
+            IsBusy = true;
+            OverallStatus = "Converting files...";
+            RefreshCommands();
+
+            ApplyCurrentSettingsToFiles();
+
+            var options = new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4),
+                CancellationToken = token
+            };
+
+            await Parallel.ForEachAsync(Files.Where(file => OutputFormatRules.IsSupportedSourceFormat(file.SourceFormat)), options, async (file, itemToken) =>
+            {
+                await ConvertFileAsync(file, itemToken);
+            });
+
+            OverallStatus = $"Done. Completed {CompletedCount}, failed {FailedCount}, cancelled {CancelledCount}.";
+        }
+        catch (OperationCanceledException)
+        {
+            OverallStatus = "Conversion cancelled.";
+        }
+        finally
+        {
+            IsConverting = false;
+            IsBusy = false;
+            RefreshSummary();
+            RefreshCommands();
         }
     }
 
     [RelayCommand]
-    private void Pause() => OverallStatus = "Queue pause placeholder.";
+    private void Pause() => OverallStatus = "Pause is not available in this phase.";
 
     [RelayCommand]
     private void Cancel()
     {
         CancelScanning();
+        _conversionCancellationTokenSource?.Cancel();
         OverallStatus = "Cancellation requested.";
+    }
+
+    [RelayCommand]
+    private void OpenOutputFolder(FileItemViewModel? file)
+    {
+        if (file?.OutputPath is null)
+        {
+            return;
+        }
+
+        var folder = Path.GetDirectoryName(file.OutputPath);
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+        {
+            return;
+        }
+
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = folder,
+            UseShellExecute = true
+        });
     }
 
     [RelayCommand]
@@ -211,6 +282,11 @@ public partial class MainWindowViewModel : ObservableObject
     private bool CanRemoveSelected() => Files.Any(file => file.IsSelected);
 
     private bool CanClearList() => Files.Count > 0;
+
+    private bool CanStart() =>
+        !IsConverting &&
+        Files.Any(file => OutputFormatRules.IsSupportedSourceFormat(file.SourceFormat)) &&
+        OutputFormatRules.IsSupportedOutputFormat(SelectedOutputFormat);
 
     private async Task ImportAsync(IEnumerable<string> paths, CancellationToken cancellationToken)
     {
@@ -269,9 +345,156 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ReadyCount));
         OnPropertyChanged(nameof(UnsupportedCount));
         OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(CompletedCount));
+        OnPropertyChanged(nameof(FailedCount));
+        OnPropertyChanged(nameof(CancelledCount));
+        OnPropertyChanged(nameof(SkippedCount));
         OnPropertyChanged(nameof(OverallProgress));
+        RefreshCommands();
+    }
+
+    partial void OnSelectedOutputFormatChanged(ImageFormat value)
+    {
+        if (SelectedOutputMode == OutputMode.OneFormatForAll)
+        {
+            foreach (var file in Files)
+            {
+                file.AssignedOutputFormat = value;
+            }
+        }
+
+        RefreshCommands();
+    }
+
+    partial void OnSelectedOutputModeChanged(OutputMode value)
+    {
+        ApplyCurrentSettingsToFiles();
+        RefreshCommands();
+    }
+
+    private async Task ConvertFileAsync(FileItemViewModel file, CancellationToken cancellationToken)
+    {
+        var progress = new Progress<ConversionProgress>(update =>
+        {
+            RunOnUiThread(() =>
+            {
+                file.Job.Status = update.Status;
+                file.RefreshResultProperties();
+                RefreshSummary();
+            });
+        });
+
+        try
+        {
+            RunOnUiThread(() =>
+            {
+                file.Job.Status = ConversionStatus.Queued;
+                file.Job.WarningOrError = null;
+                file.RefreshResultProperties();
+            });
+
+            var result = await _imageConversionService.ConvertAsync(file.Job, progress, cancellationToken);
+
+            RunOnUiThread(() =>
+            {
+                if (result.ErrorCode == "cancelled")
+                {
+                    file.Job.Status = ConversionStatus.Cancelled;
+                }
+                else if (result.Success)
+                {
+                    file.Job.Status = ConversionStatus.Completed;
+                    file.Job.DestinationPath = result.OutputPath;
+                    file.Job.OutputSizeBytes = result.OutputSizeBytes;
+                    file.Job.ReductionPercentage = result.ReductionPercentage;
+                    file.Job.OutputWidth = result.OutputWidth;
+                    file.Job.OutputHeight = result.OutputHeight;
+                    file.Job.WarningOrError = result.Warnings.Count == 0 ? null : string.Join("; ", result.Warnings);
+                }
+                else
+                {
+                    file.Job.Status = ConversionStatus.Failed;
+                    file.Job.WarningOrError = result.ErrorMessage ?? result.ErrorCode ?? "Conversion failed.";
+                }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            RunOnUiThread(() =>
+            {
+                file.Job.Status = ConversionStatus.Cancelled;
+                file.Job.WarningOrError = "Cancelled.";
+            });
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Failed to convert {SourcePath}.", file.FullPath);
+            RunOnUiThread(() =>
+            {
+                file.Job.Status = ConversionStatus.Failed;
+                file.Job.WarningOrError = "Conversion failed.";
+            });
+        }
+        finally
+        {
+            RunOnUiThread(() =>
+            {
+                file.RefreshResultProperties();
+                RefreshSummary();
+            });
+        }
+    }
+
+    private void ApplyCurrentSettingsToFiles()
+    {
+        var preset = SelectedPreset ?? DefaultPresets.GetByName("balanced");
+        foreach (var file in Files)
+        {
+            file.Job.Settings = new ConversionSettings
+            {
+                OutputMode = SelectedOutputMode,
+                OutputFormat = SelectedOutputFormat,
+                PresetName = preset.Name,
+                Quality = preset.Quality,
+                MetadataPolicy = preset.MetadataPolicy,
+                Resize = preset.Resize
+            };
+
+            file.Job.OutputFormat = OutputFormatRules.ResolveOutputFormat(SelectedOutputMode, SelectedOutputFormat, file.SourceFormat);
+            file.Job.AssignedPreset = preset.DisplayName;
+            file.RefreshResultProperties();
+        }
+    }
+
+    private void RefreshCommands()
+    {
+        if (!IsOnUiThread())
+        {
+            RunOnUiThread(RefreshCommands);
+            return;
+        }
+
         RemoveSelectedCommand.NotifyCanExecuteChanged();
         ClearListCommand.NotifyCanExecuteChanged();
+        StartCommand.NotifyCanExecuteChanged();
+    }
+
+    private static bool IsOnUiThread()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        return dispatcher is null || dispatcher.CheckAccess();
+    }
+
+    private static void RunOnUiThread(Action action)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        dispatcher.Invoke(action);
     }
 
     private void CancelScanning()

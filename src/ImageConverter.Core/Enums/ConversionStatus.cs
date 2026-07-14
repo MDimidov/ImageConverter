@@ -6,10 +6,16 @@ public enum ConversionStatus
     Inspecting = 1,
     Ready = 2,
     Queued = 3,
-    Running = 4,
-    Paused = 5,
-    Completed = 6,
-    Skipped = 7,
-    Failed = 8,
-    Cancelled = 9
+    Validating = 4,
+    Reading = 5,
+    Decoding = 6,
+    Transforming = 7,
+    Encoding = 8,
+    Verifying = 9,
+    Completed = 10,
+    Skipped = 11,
+    Failed = 12,
+    Cancelled = 13,
+    Paused = 14,
+    Running = 15
 }

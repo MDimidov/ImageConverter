@@ -26,5 +26,17 @@ public sealed class ConversionJob
 
     public int? SourceHeight { get; set; }
 
+    public string? DestinationPath { get; set; }
+
+    public long? OutputSizeBytes { get; set; }
+
+    public double? ReductionPercentage { get; set; }
+
+    public int? OutputWidth { get; set; }
+
+    public int? OutputHeight { get; set; }
+
+    public bool HasTransparency { get; set; }
+
     public string? WarningOrError { get; set; }
 }

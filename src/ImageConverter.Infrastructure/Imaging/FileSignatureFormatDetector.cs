@@ -14,8 +14,7 @@ public sealed class FileSignatureFormatDetector : IFileFormatDetector
         [".png"] = ImageFormat.Png,
         [".webp"] = ImageFormat.WebP,
         [".tif"] = ImageFormat.Tiff,
-        [".tiff"] = ImageFormat.Tiff,
-        [".gif"] = ImageFormat.Gif
+        [".tiff"] = ImageFormat.Tiff
     };
 
     public async Task<DetectedFileFormat> DetectAsync(string path, CancellationToken cancellationToken)
@@ -101,17 +100,6 @@ public sealed class FileSignatureFormatDetector : IFileFormatDetector
              (bytes[0] == 0x4D && bytes[1] == 0x4D && bytes[2] == 0x00 && bytes[3] == 0x2A)))
         {
             return ImageFormat.Tiff;
-        }
-
-        if (bytes.Length >= 6 &&
-            bytes[0] == 0x47 &&
-            bytes[1] == 0x49 &&
-            bytes[2] == 0x46 &&
-            bytes[3] == 0x38 &&
-            (bytes[4] == 0x37 || bytes[4] == 0x39) &&
-            bytes[5] == 0x61)
-        {
-            return ImageFormat.Gif;
         }
 
         return ImageFormat.Unknown;

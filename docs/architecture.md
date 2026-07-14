@@ -1,30 +1,55 @@
 # Architecture
 
-## Solution layers
+## Solution Layers
 
 - `ImageConverter.App`
-  WPF presentation layer. Hosts the Generic Host, resolves view models through dependency injection, and contains only UI concerns such as dialogs, commands, behaviors, converters, and views.
+  WPF presentation layer. Hosts the Generic Host, resolves view models through dependency injection, and contains UI concerns such as dialogs, commands, behaviors, converters, and views.
 - `ImageConverter.Core`
-  Domain layer. Contains enums, models, presets, validation rules, and service abstractions. It does not reference WPF, NetVips, or Infrastructure.
+  Domain layer. Contains enums, models, presets, validation rules, pure conversion decisions, and service abstractions. It does not reference WPF, NetVips, Infrastructure, or platform-specific UI types.
 - `ImageConverter.Infrastructure`
-  Implementation layer. Contains file inspection, signature-based detection, settings persistence, queue storage, placeholder thumbnail support, placeholder conversion support, and dependency injection registration.
+  Implementation layer. Contains file inspection, signature-based detection, settings persistence, queue storage, placeholder thumbnail support, NetVips raster conversion, output verification, and dependency injection registration.
 - `tests/*`
-  Verification layer for Core rules and Infrastructure behavior.
+  Verification layer for Core rules, Infrastructure behavior, and real generated-asset conversion scenarios.
 
-## Phase 1 design
+## Phase 1 Design
 
-Phase 1 establishes the application shell without conversion logic:
+Phase 1 established the application shell:
 
 - file import is asynchronous and cancellation-aware for folder scanning;
 - duplicate paths are prevented in the queue manager;
 - unsupported or mismatched files are reported as warnings instead of crashing the app;
 - file detection uses content signatures first and extension as a secondary hint;
-- settings load from JSON and fall back to defaults when the file is missing or invalid;
+- settings load from JSON and fall back to defaults when missing or invalid;
 - the main window binds to a single MVVM view model and avoids business logic in code-behind.
 
-## Extension points for Phase 2
+## Phase 2 Standard Raster Conversion
 
-- replace `PlaceholderImageConversionService` with the real raster conversion pipeline;
+The first Phase 2 slice converts JPEG, PNG, WebP, and TIFF only.
+
+Core owns pure decisions:
+
+- output-mode resolution;
+- built-in preset values;
+- maximum-long-edge resize calculations;
+- output extension mapping;
+- `Converted` subfolder path generation and conflict renaming;
+- reduction percentage calculation.
+
+Infrastructure owns all NetVips/native work:
+
+- source loading and EXIF autorotation;
+- high-quality resizing;
+- JPEG alpha flattening against white with a warning;
+- encoder option mapping;
+- temporary output creation;
+- verification by reopening the output and checking format and dimensions;
+- final move into the generated destination path;
+- cleanup on failure or cancellation.
+
+View models depend on Core abstractions and do not contain image-processing code.
+
+## Remaining Extension Points
+
 - replace `PlaceholderThumbnailService` with cached low-resolution thumbnails;
-- extend `ConversionJob` and `ConversionResult` with processing outputs and verification data;
-- add per-file output editing and active queue execution state.
+- add a dedicated queue coordinator if pause/resume or retry becomes more complex;
+- add safe source-file replacement in a later phase without changing the current source-protection rule.

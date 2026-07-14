@@ -10,6 +10,12 @@ public sealed class ConversionResult
 
     public long? OutputSizeBytes { get; init; }
 
+    public double? ReductionPercentage { get; init; }
+
+    public int? OutputWidth { get; init; }
+
+    public int? OutputHeight { get; init; }
+
     public string? ErrorCode { get; init; }
 
     public string? ErrorMessage { get; init; }

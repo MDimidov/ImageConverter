@@ -1,4 +1,3 @@
-using FluentAssertions;
 using ImageConverter.Core.Models;
 using ImageConverter.Infrastructure.Queue;
 
@@ -15,8 +14,8 @@ public sealed class InMemoryProcessingQueueManagerTests
 
         var result = queue.AddOrUpdate([first, duplicate]);
 
-        result.AddedJobs.Should().HaveCount(1);
-        result.DuplicatePaths.Should().ContainSingle();
-        queue.Items.Should().HaveCount(1);
+        Assert.Single(result.AddedJobs);
+        Assert.Single(result.DuplicatePaths);
+        Assert.Single(queue.Items);
     }
 }

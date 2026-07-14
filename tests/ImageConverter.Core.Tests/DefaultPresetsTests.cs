@@ -1,4 +1,3 @@
-using FluentAssertions;
 using ImageConverter.Core.Enums;
 using ImageConverter.Core.Presets;
 
@@ -11,10 +10,10 @@ public sealed class DefaultPresetsTests
     {
         var preset = DefaultPresets.GetByName("Balanced");
 
-        preset.Quality.Should().Be(85);
-        preset.MetadataPolicy.Should().Be(MetadataPolicy.PreserveEssential);
-        preset.Resize.Enabled.Should().BeTrue();
-        preset.Resize.MaxLongEdge.Should().Be(3840);
+        Assert.Equal(85, preset.Quality);
+        Assert.Equal(MetadataPolicy.PreserveEssential, preset.MetadataPolicy);
+        Assert.True(preset.Resize.Enabled);
+        Assert.Equal(3840, preset.Resize.MaxLongEdge);
     }
 
     [Fact]
@@ -22,6 +21,6 @@ public sealed class DefaultPresetsTests
     {
         var preset = DefaultPresets.GetByName("does-not-exist");
 
-        preset.DisplayName.Should().Be("Balanced");
+        Assert.Equal("Balanced", preset.DisplayName);
     }
 }

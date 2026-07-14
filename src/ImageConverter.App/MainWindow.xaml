@@ -79,7 +79,20 @@
                     <DataGridTextColumn Binding="{Binding AssignedOutputFormat}" Header="Output Format" Width="120" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding AssignedPreset}" Header="Preset" Width="130" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding Status}" Header="Status" Width="100" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding OutputSizeBytes, Converter={StaticResource FileSizeConverter}}" Header="Output Size" Width="110" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding ReductionPercentage, StringFormat={}{0:0.##}%}" Header="Reduction" Width="100" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding OutputPath}" Header="Output Path" Width="240" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding WarningOrError}" Header="Warning / Error" Width="*" IsReadOnly="True" />
+                    <DataGridTemplateColumn Header="Folder" Width="90">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Padding="8,2"
+                                        Command="{Binding DataContext.OpenOutputFolderCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                        CommandParameter="{Binding}"
+                                        Content="Open" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
         </Border>
@@ -97,6 +110,9 @@
             <StackPanel Grid.Column="1" Margin="24,0,0,0">
                 <TextBlock Text="{Binding TotalCount, StringFormat=Total: {0}}" />
                 <TextBlock Text="{Binding ReadyCount, StringFormat=Ready: {0}}" />
+                <TextBlock Text="{Binding CompletedCount, StringFormat=Completed: {0}}" />
+                <TextBlock Text="{Binding FailedCount, StringFormat=Failed: {0}}" />
+                <TextBlock Text="{Binding CancelledCount, StringFormat=Cancelled: {0}}" />
                 <TextBlock Text="{Binding UnsupportedCount, StringFormat=Unsupported: {0}}" />
                 <TextBlock Text="{Binding SelectedCount, StringFormat=Selected: {0}}" />
             </StackPanel>

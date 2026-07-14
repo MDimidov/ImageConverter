@@ -1,0 +1,270 @@
+using ImageConverter.App.ViewModels;
+using ImageConverter.Core.Enums;
+using ImageConverter.Core.Models;
+using ImageConverter.Infrastructure.Imaging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NetVips;
+
+namespace ImageConverter.IntegrationTests;
+
+public sealed class NetVipsImageConversionServiceTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "ImageConverter.Integration.Tests", Guid.NewGuid().ToString("N"));
+    private readonly NetVipsImageConversionService _service;
+
+    public NetVipsImageConversionServiceTests()
+    {
+        Directory.CreateDirectory(_directory);
+        _service = new NetVipsImageConversionService(new FileSignatureFormatDetector(), NullLogger<NetVipsImageConversionService>.Instance);
+    }
+
+    [Theory]
+    [InlineData(ImageFormat.Jpeg, ".jpg", ImageFormat.Png)]
+    [InlineData(ImageFormat.Png, ".png", ImageFormat.WebP)]
+    [InlineData(ImageFormat.WebP, ".webp", ImageFormat.Jpeg)]
+    [InlineData(ImageFormat.Tiff, ".tif", ImageFormat.Png)]
+    public async Task Converts_between_standard_raster_formats(ImageFormat sourceFormat, string extension, ImageFormat outputFormat)
+    {
+        var source = Path.Combine(_directory, "sample" + extension);
+        SaveTestImage(source, sourceFormat, withAlpha: false, width: 64, height: 40);
+        var job = CreateJob(source, sourceFormat, outputFormat);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.NotNull(result.OutputPath);
+        Assert.True(File.Exists(result.OutputPath));
+        Assert.Equal(64, result.OutputWidth);
+        Assert.Equal(40, result.OutputHeight);
+        Assert.Contains(Path.Combine(_directory, "Converted"), result.OutputPath);
+    }
+
+    [Fact]
+    public async Task Preserve_original_format_uses_detected_source_format()
+    {
+        var source = Path.Combine(_directory, "preserve.png");
+        SaveTestImage(source, ImageFormat.Png, withAlpha: false, width: 32, height: 32);
+        var job = CreateJob(source, ImageFormat.Png, ImageFormat.Jpeg);
+        job.Settings.OutputMode = OutputMode.PreserveOriginalFormat;
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(".png", Path.GetExtension(result.OutputPath));
+    }
+
+    [Fact]
+    public async Task Png_to_jpeg_with_alpha_flattens_and_warns()
+    {
+        var source = Path.Combine(_directory, "alpha.png");
+        SaveTestImage(source, ImageFormat.Png, withAlpha: true, width: 30, height: 20);
+        var job = CreateJob(source, ImageFormat.Png, ImageFormat.Jpeg);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Single(result.Warnings);
+        Assert.Equal(NetVipsImageConversionService.TransparencyRemovedWarning, result.Warnings[0]);
+    }
+
+    [Fact]
+    public async Task Opaque_png_to_jpeg_returns_no_transparency_warning()
+    {
+        var source = Path.Combine(_directory, "opaque.png");
+        SaveTestImage(source, ImageFormat.Png, withAlpha: false, width: 30, height: 20);
+        var job = CreateJob(source, ImageFormat.Png, ImageFormat.Jpeg);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.DoesNotContain(result.Warnings, IsTransparencyWarning);
+    }
+
+    [Fact]
+    public async Task Transparent_png_to_webp_returns_no_transparency_warning()
+    {
+        var source = Path.Combine(_directory, "alpha-webp-source.png");
+        SaveTestImage(source, ImageFormat.Png, withAlpha: true, width: 30, height: 20);
+        var job = CreateJob(source, ImageFormat.Png, ImageFormat.WebP);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.DoesNotContain(result.Warnings, IsTransparencyWarning);
+    }
+
+    [Fact]
+    public async Task Palette_png_with_transparency_to_jpeg_warns()
+    {
+        var source = Path.Combine(_directory, "palette-alpha.png");
+        SavePalettePngWithTransparency(source);
+        var job = CreateJob(source, ImageFormat.Png, ImageFormat.Jpeg);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Single(result.Warnings);
+        Assert.Equal(NetVipsImageConversionService.TransparencyRemovedWarning, result.Warnings[0]);
+    }
+
+    [Fact]
+    public async Task Webp_with_alpha_to_jpeg_warns()
+    {
+        var source = Path.Combine(_directory, "alpha.webp");
+        SaveTestImage(source, ImageFormat.WebP, withAlpha: true, width: 30, height: 20);
+        var job = CreateJob(source, ImageFormat.WebP, ImageFormat.Jpeg);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Single(result.Warnings);
+        Assert.Equal(NetVipsImageConversionService.TransparencyRemovedWarning, result.Warnings[0]);
+    }
+
+    [Fact]
+    public async Task Tiff_with_alpha_to_jpeg_warns_where_supported()
+    {
+        var source = Path.Combine(_directory, "alpha.tif");
+        SaveTestImage(source, ImageFormat.Tiff, withAlpha: true, width: 30, height: 20);
+        var job = CreateJob(source, ImageFormat.Tiff, ImageFormat.Jpeg);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Single(result.Warnings);
+        Assert.Equal(NetVipsImageConversionService.TransparencyRemovedWarning, result.Warnings[0]);
+    }
+
+    [Fact]
+    public async Task Successful_conversion_with_warning_can_be_propagated_to_view_model()
+    {
+        var source = Path.Combine(_directory, "view-model-alpha.png");
+        SaveTestImage(source, ImageFormat.Png, withAlpha: true, width: 30, height: 20);
+        var job = CreateJob(source, ImageFormat.Png, ImageFormat.Jpeg);
+        var file = new FileItemViewModel(job);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        job.Status = ConversionStatus.Completed;
+        job.WarningOrError = string.Join("; ", result.Warnings);
+        file.RefreshResultProperties();
+
+        Assert.Equal(ConversionStatus.Completed, file.Status);
+        Assert.Equal(NetVipsImageConversionService.TransparencyRemovedWarning, file.WarningOrError);
+    }
+
+    [Fact]
+    public async Task Resizes_by_maximum_long_edge()
+    {
+        var source = Path.Combine(_directory, "large.jpg");
+        SaveTestImage(source, ImageFormat.Jpeg, withAlpha: false, width: 120, height: 60);
+        var job = CreateJob(source, ImageFormat.Jpeg, ImageFormat.Png);
+        job.Settings.Resize = new ResizeSettings { Enabled = true, MaxLongEdge = 30 };
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(30, result.OutputWidth);
+        Assert.Equal(15, result.OutputHeight);
+    }
+
+    [Fact]
+    public async Task Corrupted_input_fails_without_output()
+    {
+        var source = Path.Combine(_directory, "broken.jpg");
+        await File.WriteAllBytesAsync(source, [0xFF, 0xD8, 0xFF, 0x00, 0x00]);
+        var job = CreateJob(source, ImageFormat.Jpeg, ImageFormat.Png);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.False(Directory.Exists(Path.Combine(_directory, "Converted")));
+    }
+
+    [Fact]
+    public async Task Cancellation_returns_cancelled_result()
+    {
+        var source = Path.Combine(_directory, "cancel.jpg");
+        SaveTestImage(source, ImageFormat.Jpeg, withAlpha: false, width: 64, height: 64);
+        var job = CreateJob(source, ImageFormat.Jpeg, ImageFormat.Png);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        var result = await _service.ConvertAsync(job, null, cts.Token);
+
+        Assert.Equal("cancelled", result.ErrorCode);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory))
+        {
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    Directory.Delete(_directory, recursive: true);
+                    break;
+                }
+                catch (IOException) when (attempt < 4)
+                {
+                    Thread.Sleep(100);
+                }
+            }
+        }
+    }
+
+    private static ConversionJob CreateJob(string source, ImageFormat sourceFormat, ImageFormat outputFormat) => new()
+    {
+        SourcePath = source,
+        SourceFormat = sourceFormat,
+        OutputFormat = outputFormat,
+        SourceSizeBytes = new FileInfo(source).Length,
+        Settings = new ConversionSettings
+        {
+            OutputMode = OutputMode.OneFormatForAll,
+            OutputFormat = outputFormat,
+            PresetName = "balanced",
+            Quality = 82,
+            Resize = ResizeSettings.None
+        }
+    };
+
+    private static void SaveTestImage(string path, ImageFormat format, bool withAlpha, int width, int height)
+    {
+        using var black = Image.Black(width, height);
+        using var rgb = black.NewFromImage([128.0, 180.0, 220.0]).Copy(interpretation: Enums.Interpretation.Srgb);
+        using var image = withAlpha ? rgb.Bandjoin([128.0]) : rgb.Copy();
+        switch (format)
+        {
+            case ImageFormat.Jpeg:
+                image.Jpegsave(path, q: 90);
+                break;
+            case ImageFormat.Png:
+                image.Pngsave(path);
+                break;
+            case ImageFormat.WebP:
+                image.Webpsave(path, q: 85);
+                break;
+            case ImageFormat.Tiff:
+                image.Tiffsave(path, compression: Enums.ForeignTiffCompression.Deflate);
+                break;
+            default:
+                throw new NotSupportedException();
+        }
+    }
+
+    private static void SavePalettePngWithTransparency(string path)
+    {
+        using var black = Image.Black(24, 24);
+        using var rgb = black.NewFromImage([32.0, 160.0, 220.0]).Copy(interpretation: Enums.Interpretation.Srgb);
+        using var rgba = rgb.Bandjoin([96.0]);
+        rgba.Pngsave(path, palette: true);
+    }
+
+    private static bool IsTransparencyWarning(string warning) =>
+        string.Equals(warning, NetVipsImageConversionService.TransparencyRemovedWarning, StringComparison.Ordinal);
+}

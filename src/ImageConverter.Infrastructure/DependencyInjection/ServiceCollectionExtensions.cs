@@ -16,7 +16,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IThumbnailService, PlaceholderThumbnailService>();
         services.AddSingleton<ISettingsService, JsonSettingsService>();
         services.AddSingleton<IProcessingQueueManager, InMemoryProcessingQueueManager>();
-        services.AddSingleton<IImageConversionService, PlaceholderImageConversionService>();
+        services.AddSingleton<IImageConversionService, NetVipsImageConversionService>();
         services.AddSingleton<IFileImportService, FileImportService>();
 
         return services;

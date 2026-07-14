@@ -1,4 +1,3 @@
-using FluentAssertions;
 using ImageConverter.Core.Enums;
 using ImageConverter.Core.Validation;
 
@@ -9,12 +8,12 @@ public sealed class OutputFormatRulesTests
     [Fact]
     public void Supported_formats_are_recognized()
     {
-        OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Jpeg).Should().BeTrue();
-        OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Png).Should().BeTrue();
-        OutputFormatRules.IsSupportedSourceFormat(ImageFormat.WebP).Should().BeTrue();
-        OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Tiff).Should().BeTrue();
-        OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Gif).Should().BeTrue();
-        OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Unknown).Should().BeFalse();
+        Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Jpeg));
+        Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Png));
+        Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.WebP));
+        Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Tiff));
+        Assert.False(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Gif));
+        Assert.False(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Unknown));
     }
 
     [Fact]
@@ -25,7 +24,7 @@ public sealed class OutputFormatRulesTests
             ImageFormat.WebP,
             ImageFormat.Png);
 
-        resolved.Should().Be(ImageFormat.Png);
+        Assert.Equal(ImageFormat.Png, resolved);
     }
 
     [Fact]
@@ -36,6 +35,6 @@ public sealed class OutputFormatRulesTests
             ImageFormat.WebP,
             ImageFormat.Png);
 
-        resolved.Should().Be(ImageFormat.WebP);
+        Assert.Equal(ImageFormat.WebP, resolved);
     }
 }

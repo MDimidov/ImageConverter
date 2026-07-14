@@ -1,4 +1,3 @@
-using FluentAssertions;
 using ImageConverter.Core.Enums;
 using ImageConverter.Infrastructure.Imaging;
 
@@ -18,7 +17,6 @@ public sealed class FileSignatureFormatDetectorTests : IDisposable
     [InlineData("sample.png", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, ImageFormat.Png)]
     [InlineData("sample.webp", new byte[] { 0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50 }, ImageFormat.WebP)]
     [InlineData("sample.tiff", new byte[] { 0x49, 0x49, 0x2A, 0x00 }, ImageFormat.Tiff)]
-    [InlineData("sample.gif", new byte[] { 0x47, 0x49, 0x46, 0x38, 0x39, 0x61 }, ImageFormat.Gif)]
     public async Task Detects_supported_formats_by_signature(string fileName, byte[] header, ImageFormat expectedFormat)
     {
         var path = CreateFile(fileName, header);
@@ -26,8 +24,8 @@ public sealed class FileSignatureFormatDetectorTests : IDisposable
 
         var result = await detector.DetectAsync(path, CancellationToken.None);
 
-        result.Format.Should().Be(expectedFormat);
-        result.IsSupported.Should().BeTrue();
+        Assert.Equal(expectedFormat, result.Format);
+        Assert.True(result.IsSupported);
     }
 
     [Fact]
@@ -38,8 +36,8 @@ public sealed class FileSignatureFormatDetectorTests : IDisposable
 
         var result = await detector.DetectAsync(path, CancellationToken.None);
 
-        result.Format.Should().Be(ImageFormat.Jpeg);
-        result.HasExtensionMismatch.Should().BeTrue();
+        Assert.Equal(ImageFormat.Jpeg, result.Format);
+        Assert.True(result.HasExtensionMismatch);
     }
 
     [Fact]
@@ -50,8 +48,20 @@ public sealed class FileSignatureFormatDetectorTests : IDisposable
 
         var result = await detector.DetectAsync(path, CancellationToken.None);
 
-        result.Format.Should().Be(ImageFormat.Unknown);
-        result.IsSupported.Should().BeFalse();
+        Assert.Equal(ImageFormat.Unknown, result.Format);
+        Assert.False(result.IsSupported);
+    }
+
+    [Fact]
+    public async Task Gif_is_out_of_scope_for_phase_two()
+    {
+        var path = CreateFile("sample.gif", [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+        var detector = new FileSignatureFormatDetector();
+
+        var result = await detector.DetectAsync(path, CancellationToken.None);
+
+        Assert.Equal(ImageFormat.Unknown, result.Format);
+        Assert.False(result.IsSupported);
     }
 
     public void Dispose()
