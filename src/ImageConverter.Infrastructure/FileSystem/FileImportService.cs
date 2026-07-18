@@ -58,6 +58,7 @@ public sealed class FileImportService : IFileImportService
                     Quality = preset.Quality,
                     MetadataPolicy = preset.MetadataPolicy,
                     Resize = preset.Resize,
+                    SvgRasterization = settings.SvgRasterization,
                     ReplacementPolicy = settings.ReplacementPolicy
                 },
                 Status = info.IsSupported ? ConversionStatus.Ready : ConversionStatus.Unsupported,

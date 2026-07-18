@@ -1,0 +1,26 @@
+# SVG Security
+
+SVG is input-only and is treated as hostile content.
+
+Before rasterization, the Infrastructure layer performs bounded secure inspection:
+
+- input size is limited to 10 MB by default;
+- XML parsing uses `DtdProcessing.Prohibit` and `XmlResolver = null`;
+- scripts and event-handler attributes are blocked;
+- DTD and entity declarations are blocked;
+- external HTTP, HTTPS, and `file://` references are blocked;
+- non-fragment `href` references are blocked except `data:` URLs;
+- dimensions are resolved with Core rules and checked against width, height, and megapixel limits.
+
+The rasterizer is libvips SVG loading after this validation layer. The boundary is intentionally strict; some SVG files that depend on external fonts, stylesheets, images, scripts, or local files are rejected instead of being partially rendered.
+
+Dimension resolution order:
+
+1. explicit raster width and height;
+2. width with aspect ratio;
+3. height with aspect ratio;
+4. intrinsic SVG dimensions;
+5. `viewBox` dimensions;
+6. fallback canvas of 1920 x 1080.
+
+Scale and DPI are applied after base dimensions are resolved. JPEG output and HEIC output flatten transparency to the configured background when alpha preservation is not supported. Raw SVG XML and comments are not copied into raster metadata.

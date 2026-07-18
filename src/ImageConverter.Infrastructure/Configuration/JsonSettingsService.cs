@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ImageConverter.Core.Enums;
 using ImageConverter.Core.Interfaces;
 using ImageConverter.Core.Models;
 using Microsoft.Extensions.Logging;
@@ -79,6 +80,42 @@ public sealed class JsonSettingsService : ISettingsService
             };
         }
 
-        return settings;
+        var conversion = settings.Conversion;
+        if (settings.Conversion.DefaultOutputFormat is ImageFormat.Heic or ImageFormat.Heif or ImageFormat.Svg or ImageFormat.Gif or ImageFormat.Unknown)
+        {
+            conversion = new ConversionDefaults
+            {
+                DefaultPreset = settings.Conversion.DefaultPreset,
+                DefaultOutputMode = settings.Conversion.DefaultOutputMode,
+                DefaultOutputFormat = ImageFormat.WebP,
+                RecursiveFolderScanning = settings.Conversion.RecursiveFolderScanning
+            };
+        }
+
+        var svg = settings.Svg;
+        if (svg.MaximumInputBytes <= 0 ||
+            svg.MaximumWidth <= 0 ||
+            svg.MaximumHeight <= 0 ||
+            !double.IsFinite(svg.MaximumMegapixels) ||
+            svg.MaximumMegapixels <= 0 ||
+            !double.IsFinite(svg.DefaultScale) ||
+            svg.DefaultScale <= 0 ||
+            !double.IsFinite(svg.DefaultDpi) ||
+            svg.DefaultDpi <= 0 ||
+            svg.AllowExternalResources ||
+            svg.AllowScripts ||
+            svg.AllowExternalEntities)
+        {
+            svg = new SvgSettings();
+        }
+
+        return new AppSettings
+        {
+            General = settings.General,
+            Conversion = conversion,
+            Files = settings.Files,
+            Safety = settings.Safety,
+            Svg = svg
+        };
     }
 }

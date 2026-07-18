@@ -5,6 +5,7 @@ using ImageConverter.Core.Interfaces;
 using ImageConverter.Core.Models;
 using ImageConverter.Core.Validation;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetVips;
 
 namespace ImageConverter.Infrastructure.Imaging;
@@ -12,17 +13,20 @@ namespace ImageConverter.Infrastructure.Imaging;
 public sealed class NetVipsImageConversionService : IImageConversionService
 {
     public const string TransparencyRemovedWarning = "Transparency was removed because JPEG does not support an alpha channel. A white background was applied.";
+    public const string SvgReplacementUnsupportedWarning = "SVG sources are input-only and cannot replace the original source. Raster output was kept in the normal output folder.";
 
     private readonly IFileFormatDetector _fileFormatDetector;
+    private readonly IImageCodecCapabilityService _codecCapabilityService;
     private readonly ISafeFileReplacementService? _safeFileReplacementService;
     private readonly ILogger<NetVipsImageConversionService> _logger;
     private readonly OutputPathGenerator _outputPathGenerator = new();
     private readonly ReplacementPolicyEvaluator _replacementPolicyEvaluator = new();
+    private readonly SecureSvgInspector _svgInspector = new();
 
     public NetVipsImageConversionService(
         IFileFormatDetector fileFormatDetector,
         ILogger<NetVipsImageConversionService> logger)
-        : this(fileFormatDetector, null, logger)
+        : this(fileFormatDetector, new NetVipsImageCodecCapabilityService(NullLogger<NetVipsImageCodecCapabilityService>.Instance), null, logger)
     {
     }
 
@@ -30,8 +34,18 @@ public sealed class NetVipsImageConversionService : IImageConversionService
         IFileFormatDetector fileFormatDetector,
         ISafeFileReplacementService? safeFileReplacementService,
         ILogger<NetVipsImageConversionService> logger)
+        : this(fileFormatDetector, new NetVipsImageCodecCapabilityService(NullLogger<NetVipsImageCodecCapabilityService>.Instance), safeFileReplacementService, logger)
+    {
+    }
+
+    public NetVipsImageConversionService(
+        IFileFormatDetector fileFormatDetector,
+        IImageCodecCapabilityService codecCapabilityService,
+        ISafeFileReplacementService? safeFileReplacementService,
+        ILogger<NetVipsImageConversionService> logger)
     {
         _fileFormatDetector = fileFormatDetector;
+        _codecCapabilityService = codecCapabilityService;
         _safeFileReplacementService = safeFileReplacementService;
         _logger = logger;
         NetVips.Cache.MaxFiles = 0;
@@ -63,33 +77,60 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 return Fail("unsupported_format", "Unsupported source format.");
             }
 
+            if (!_codecCapabilityService.CanDecode(detected.Format))
+            {
+                return detected.Format switch
+                {
+                    ImageFormat.Heic or ImageFormat.Heif => Fail("heic_decoder_unavailable", "HEIC/HEIF decoder is not available in the packaged native codec."),
+                    ImageFormat.Svg => Fail("svg_rasterizer_unavailable", "SVG rasterization is not available in the packaged native codec."),
+                    _ => Fail("decoder_unavailable", "Decoder is not available for this source format.")
+                };
+            }
+
             var outputFormat = OutputFormatRules.ResolveOutputFormat(
                 job.Settings.OutputMode,
                 job.OutputFormat,
                 detected.Format);
 
-            if (!OutputFormatRules.IsSupportedOutputFormat(outputFormat))
+            if (!OutputFormatRules.IsSupportedOutputFormat(outputFormat, _codecCapabilityService.CanEncode(ImageFormat.Heic)))
             {
-                return Fail("unsupported_output_format", "Unsupported output format.");
+                return outputFormat == ImageFormat.Heic
+                    ? Fail("heic_encoder_unavailable", "HEIC encoder is not available in the packaged native codec.")
+                    : Fail("unsupported_output_format", "Unsupported output format.");
+            }
+
+            if (outputFormat == ImageFormat.Heif || outputFormat == ImageFormat.Svg)
+            {
+                return Fail("unsupported_output_format", "HEIF and SVG are not supported output formats.");
             }
 
             Report(progress, ConversionStatus.Reading, "Reading source image.");
             ImageDimensions sourceDimensions;
             ImageDimensions expectedDimensions;
-            using (var header = await Task.Run(() => Image.NewFromFile(job.SourcePath, access: Enums.Access.Sequential), cancellationToken))
+            var svgWarnings = new List<string>();
+            if (detected.Format == ImageFormat.Svg)
             {
+                var svgDimensions = _svgInspector.Inspect(job.SourcePath, SvgSecurityPolicy.SafeDefault, cancellationToken);
+                var resolvedSvgDimensions = Core.Conversion.SvgDimensionResolver.Resolve(svgDimensions, job.Settings.SvgRasterization, SvgSecurityPolicy.SafeDefault);
+                sourceDimensions = new ImageDimensions(resolvedSvgDimensions.Width, resolvedSvgDimensions.Height);
+                expectedDimensions = ResizeCalculator.Calculate(sourceDimensions, job.Settings.Resize);
+                svgWarnings.AddRange(resolvedSvgDimensions.Warnings);
+            }
+            else
+            {
+                using var header = await Task.Run(() => Image.NewFromFile(job.SourcePath, access: Enums.Access.Sequential), cancellationToken);
                 sourceDimensions = new ImageDimensions(header.Width, header.Height);
                 expectedDimensions = ResizeCalculator.Calculate(sourceDimensions, job.Settings.Resize);
             }
 
-            var warnings = new List<string>();
+            var warnings = new List<string>(svgWarnings);
             var hasAlpha = false;
 
             tempPath = Path.Combine(Path.GetTempPath(), "ImageConverter", Guid.NewGuid().ToString("N") + outputFormat.GetExtension());
             Directory.CreateDirectory(Path.GetDirectoryName(tempPath)!);
 
             Report(progress, ConversionStatus.Decoding, "Decoding image.");
-            using (var loaded = await Task.Run(() => Image.NewFromFile(job.SourcePath, access: Enums.Access.Random), cancellationToken))
+            using (var loaded = await Task.Run(() => LoadSource(job.SourcePath, detected.Format, sourceDimensions), cancellationToken))
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -100,7 +141,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 
                 if (WillDiscardTransparency(outputFormat, hasAlpha))
                 {
-                    warnings.Add(TransparencyRemovedWarning);
+                    warnings.Add(CreateTransparencyWarning(outputFormat));
                 }
 
                 using var resized = ResizeIfNeeded(oriented, sourceDimensions, expectedDimensions);
@@ -140,6 +181,14 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 
             if (replacementPolicy.ReplaceOriginal)
             {
+                if (detected.Format == ImageFormat.Svg)
+                {
+                    replacementDecision = ReplacementDecision.RejectedUnsupportedSource;
+                    replacementMessage = SvgReplacementUnsupportedWarning;
+                    warnings.Add(SvgReplacementUnsupportedWarning);
+                }
+                else
+                {
                 Report(progress, ConversionStatus.EvaluatingReplacement, "Evaluating replacement policy.");
                 var sameExtension = string.Equals(Path.GetExtension(job.SourcePath), Path.GetExtension(destinationPath), StringComparison.OrdinalIgnoreCase);
                 var evaluation = _replacementPolicyEvaluator.Evaluate(
@@ -214,6 +263,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 {
                     warnings.Add(replacementMessage);
                 }
+                }
             }
 
             stopwatch.Stop();
@@ -263,6 +313,11 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 ErrorMessage = "Conversion was cancelled."
             };
         }
+        catch (SvgSecurityException exception)
+        {
+            _logger.LogWarning(exception, "SVG security rejection for {SourcePath}. Category {Category}.", job.SourcePath, exception.ErrorCode);
+            return Fail(exception.ErrorCode, exception.Message);
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             _logger.LogError(exception, "File system failure while converting {SourcePath}.", job.SourcePath);
@@ -301,7 +356,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 
     private static Image FlattenForJpegIfNeeded(Image image, ImageFormat outputFormat, bool hasAlpha)
     {
-        if (outputFormat != ImageFormat.Jpeg || !hasAlpha)
+        if ((outputFormat != ImageFormat.Jpeg && outputFormat != ImageFormat.Heic) || !hasAlpha)
         {
             return image.Copy();
         }
@@ -312,7 +367,23 @@ public sealed class NetVipsImageConversionService : IImageConversionService
     private static bool HasAlphaChannel(Image image) => image.HasAlpha();
 
     private static bool WillDiscardTransparency(ImageFormat outputFormat, bool hasAlpha) =>
-        hasAlpha && outputFormat == ImageFormat.Jpeg;
+        hasAlpha && outputFormat is ImageFormat.Jpeg or ImageFormat.Heic;
+
+    private static string CreateTransparencyWarning(ImageFormat outputFormat) =>
+        outputFormat == ImageFormat.Heic
+            ? "Transparency was flattened for HEIC output because alpha support was not confirmed. A white background was applied."
+            : TransparencyRemovedWarning;
+
+    private static Image LoadSource(string path, ImageFormat sourceFormat, ImageDimensions svgDimensions)
+    {
+        if (sourceFormat != ImageFormat.Svg)
+        {
+            return Image.NewFromFile(path, access: Enums.Access.Random);
+        }
+
+        return Image.NewFromFile(path, access: Enums.Access.Random)
+            .ThumbnailImage(svgDimensions.Width, height: svgDimensions.Height, size: Enums.Size.Force);
+    }
 
     private static void Save(Image image, string path, ImageFormat format, ConversionSettings settings)
     {
@@ -330,6 +401,9 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 break;
             case ImageFormat.Tiff:
                 image.Tiffsave(path, compression: Enums.ForeignTiffCompression.Deflate, keep: keep);
+                break;
+            case ImageFormat.Heic:
+                image.Heifsave(path, q: settings.Quality, keep: keep);
                 break;
             default:
                 throw new NotSupportedException($"Unsupported output format: {format}.");
@@ -371,6 +445,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
             ImageFormat.Png => loader.Contains("png", StringComparison.OrdinalIgnoreCase),
             ImageFormat.WebP => loader.Contains("webp", StringComparison.OrdinalIgnoreCase),
             ImageFormat.Tiff => loader.Contains("tiff", StringComparison.OrdinalIgnoreCase),
+            ImageFormat.Heic => loader.Contains("heif", StringComparison.OrdinalIgnoreCase) || loader.Contains("heic", StringComparison.OrdinalIgnoreCase),
             _ => false
         };
 

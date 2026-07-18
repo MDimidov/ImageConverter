@@ -16,5 +16,7 @@ public sealed class ConversionSettings
 
     public ResizeSettings Resize { get; set; } = ResizeSettings.None;
 
+    public SvgRasterizationSettings SvgRasterization { get; set; } = new();
+
     public ReplacementPolicy ReplacementPolicy { get; set; } = new();
 }

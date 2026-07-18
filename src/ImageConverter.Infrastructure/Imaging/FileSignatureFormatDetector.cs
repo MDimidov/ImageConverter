@@ -2,11 +2,23 @@ using ImageConverter.Core.Enums;
 using ImageConverter.Core.Interfaces;
 using ImageConverter.Core.Models;
 using ImageConverter.Core.Validation;
+using System.Text;
 
 namespace ImageConverter.Infrastructure.Imaging;
 
 public sealed class FileSignatureFormatDetector : IFileFormatDetector
 {
+    private const int SvgInspectionBytes = 8192;
+    private static readonly HashSet<string> HeicBrands = new(StringComparer.Ordinal)
+    {
+        "heic", "heix", "hevc", "hevx", "heim", "heis"
+    };
+
+    private static readonly HashSet<string> HeifBrands = new(StringComparer.Ordinal)
+    {
+        "mif1", "msf1"
+    };
+
     private static readonly Dictionary<string, ImageFormat> ExtensionMap = new(StringComparer.OrdinalIgnoreCase)
     {
         [".jpg"] = ImageFormat.Jpeg,
@@ -14,7 +26,10 @@ public sealed class FileSignatureFormatDetector : IFileFormatDetector
         [".png"] = ImageFormat.Png,
         [".webp"] = ImageFormat.WebP,
         [".tif"] = ImageFormat.Tiff,
-        [".tiff"] = ImageFormat.Tiff
+        [".tiff"] = ImageFormat.Tiff,
+        [".heic"] = ImageFormat.Heic,
+        [".heif"] = ImageFormat.Heif,
+        [".svg"] = ImageFormat.Svg
     };
 
     public async Task<DetectedFileFormat> DetectAsync(string path, CancellationToken cancellationToken)
@@ -25,7 +40,7 @@ public sealed class FileSignatureFormatDetector : IFileFormatDetector
 
         try
         {
-            var buffer = new byte[16];
+            var buffer = new byte[SvgInspectionBytes];
             await using var stream = File.OpenRead(path);
             var bytesRead = await stream.ReadAsync(buffer, cancellationToken);
             signatureFormat = DetectFromSignature(buffer.AsSpan(0, bytesRead));
@@ -102,6 +117,72 @@ public sealed class FileSignatureFormatDetector : IFileFormatDetector
             return ImageFormat.Tiff;
         }
 
+        var heif = DetectHeif(bytes);
+        if (heif != ImageFormat.Unknown)
+        {
+            return heif;
+        }
+
+        if (DetectSvg(bytes))
+        {
+            return ImageFormat.Svg;
+        }
+
         return ImageFormat.Unknown;
+    }
+
+    private static ImageFormat DetectHeif(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length < 16 ||
+            bytes[4] != 0x66 ||
+            bytes[5] != 0x74 ||
+            bytes[6] != 0x79 ||
+            bytes[7] != 0x70)
+        {
+            return ImageFormat.Unknown;
+        }
+
+        var boxSize = ReadUInt32BigEndian(bytes[..4]);
+        if (boxSize < 16 || boxSize > bytes.Length)
+        {
+            boxSize = (uint)bytes.Length;
+        }
+
+        for (var offset = 8; offset + 4 <= boxSize; offset += 4)
+        {
+            var brand = Encoding.ASCII.GetString(bytes.Slice(offset, 4));
+            if (HeicBrands.Contains(brand))
+            {
+                return ImageFormat.Heic;
+            }
+
+            if (HeifBrands.Contains(brand))
+            {
+                return ImageFormat.Heif;
+            }
+        }
+
+        return ImageFormat.Unknown;
+    }
+
+    private static uint ReadUInt32BigEndian(ReadOnlySpan<byte> bytes) =>
+        ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
+
+    private static bool DetectSvg(ReadOnlySpan<byte> bytes)
+    {
+        var text = Encoding.UTF8.GetString(bytes);
+        text = text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+        if (text.StartsWith("<?xml", StringComparison.OrdinalIgnoreCase))
+        {
+            var end = text.IndexOf("?>", StringComparison.Ordinal);
+            if (end < 0)
+            {
+                return false;
+            }
+
+            text = text[(end + 2)..].TrimStart(' ', '\t', '\r', '\n');
+        }
+
+        return text.StartsWith("<svg", StringComparison.OrdinalIgnoreCase);
     }
 }

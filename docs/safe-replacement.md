@@ -12,12 +12,13 @@ Supported:
 - same-format/same-extension PNG replacement;
 - same-format/same-extension WebP replacement;
 - same-format/same-extension TIFF replacement.
+- same-format/same-extension HEIC replacement only when HEIC decode and encode support are both available and every existing verification, backup, and policy check passes.
 
 Rejected in this phase:
 
 - RAW files;
-- HEIC/HEIF;
 - SVG;
+- HEIF-to-HEIC or HEIC-to-HEIF replacement;
 - GIF or animated inputs;
 - unsupported formats;
 - cross-format or cross-extension replacement;

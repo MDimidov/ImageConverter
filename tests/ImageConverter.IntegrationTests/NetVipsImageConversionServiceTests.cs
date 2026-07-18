@@ -197,6 +197,82 @@ public sealed class NetVipsImageConversionServiceTests : IDisposable
         Assert.Equal("cancelled", result.ErrorCode);
     }
 
+    [Theory]
+    [InlineData(ImageFormat.Png, ".png")]
+    [InlineData(ImageFormat.Jpeg, ".jpg")]
+    [InlineData(ImageFormat.WebP, ".webp")]
+    [InlineData(ImageFormat.Tiff, ".tif")]
+    public async Task Converts_svg_to_raster_formats(ImageFormat outputFormat, string expectedExtension)
+    {
+        RequireSvgRasterization();
+        var source = Path.Combine(_directory, "diagram.svg");
+        await File.WriteAllTextAsync(source, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"80\" height=\"40\"><rect width=\"80\" height=\"40\" fill=\"red\"/></svg>");
+        var job = CreateJob(source, ImageFormat.Svg, outputFormat);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(expectedExtension, Path.GetExtension(result.OutputPath));
+        Assert.Equal(80, result.OutputWidth);
+        Assert.Equal(40, result.OutputHeight);
+    }
+
+    [Fact]
+    public async Task Svg_without_dimensions_uses_fallback_canvas()
+    {
+        RequireSvgRasterization();
+        var source = Path.Combine(_directory, "fallback.svg");
+        await File.WriteAllTextAsync(source, "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"100%\" height=\"100%\" fill=\"red\"/></svg>");
+        var job = CreateJob(source, ImageFormat.Svg, ImageFormat.Png);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(1920, result.OutputWidth);
+        Assert.Equal(1080, result.OutputHeight);
+        Assert.Contains(ImageConverter.Core.Conversion.SvgDimensionResolver.FallbackWarning, result.Warnings);
+    }
+
+    [Fact]
+    public async Task Unsafe_svg_fails_per_file_without_output()
+    {
+        var source = Path.Combine(_directory, "unsafe.svg");
+        await File.WriteAllTextAsync(source, "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>");
+        var job = CreateJob(source, ImageFormat.Svg, ImageFormat.Png);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal("svg_script_blocked", result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Jpeg_to_heic_is_codec_dependent()
+    {
+        var capabilities = new NetVipsImageCodecCapabilityService(NullLogger<NetVipsImageCodecCapabilityService>.Instance).GetCapabilities();
+        if (!capabilities.CanEncodeHeic)
+        {
+            var unavailableSource = Path.Combine(_directory, "heic-unavailable-source.jpg");
+            SaveTestImage(unavailableSource, ImageFormat.Jpeg, withAlpha: false, width: 32, height: 24);
+            var unavailableJob = CreateJob(unavailableSource, ImageFormat.Jpeg, ImageFormat.Heic);
+
+            var unavailableResult = await _service.ConvertAsync(unavailableJob, null, CancellationToken.None);
+
+            Assert.False(unavailableResult.Success);
+            Assert.Equal("heic_encoder_unavailable", unavailableResult.ErrorCode);
+            return;
+        }
+
+        var source = Path.Combine(_directory, "heic-output-source.jpg");
+        SaveTestImage(source, ImageFormat.Jpeg, withAlpha: false, width: 32, height: 24);
+        var job = CreateJob(source, ImageFormat.Jpeg, ImageFormat.Heic);
+
+        var result = await _service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(".heic", Path.GetExtension(result.OutputPath));
+    }
+
     [Fact]
     public async Task Cross_format_replacement_is_rejected_but_conversion_succeeds()
     {
@@ -360,4 +436,12 @@ public sealed class NetVipsImageConversionServiceTests : IDisposable
             new FileSignatureFormatDetector(),
             new SafeFileReplacementService(NullLogger<SafeFileReplacementService>.Instance),
             NullLogger<NetVipsImageConversionService>.Instance);
+
+    private static void RequireSvgRasterization()
+    {
+        if (!new NetVipsImageCodecCapabilityService(NullLogger<NetVipsImageCodecCapabilityService>.Instance).GetCapabilities().CanRasterizeSvg)
+        {
+            return;
+        }
+    }
 }

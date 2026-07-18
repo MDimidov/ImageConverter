@@ -19,6 +19,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IFileImportService _fileImportService;
     private readonly IProcessingQueueManager _queueManager;
     private readonly IImageConversionService _imageConversionService;
+    private readonly IImageCodecCapabilityService _codecCapabilityService;
     private readonly ILogger<MainWindowViewModel> _logger;
     private CancellationTokenSource? _scanCancellationTokenSource;
     private CancellationTokenSource? _conversionCancellationTokenSource;
@@ -28,12 +29,14 @@ public partial class MainWindowViewModel : ObservableObject
         IFileImportService fileImportService,
         IProcessingQueueManager queueManager,
         IImageConversionService imageConversionService,
+        IImageCodecCapabilityService codecCapabilityService,
         ILogger<MainWindowViewModel> logger)
     {
         _fileDialogService = fileDialogService;
         _fileImportService = fileImportService;
         _queueManager = queueManager;
         _imageConversionService = imageConversionService;
+        _codecCapabilityService = codecCapabilityService;
         _logger = logger;
 
         Presets = new ObservableCollection<ConversionPreset>(DefaultPresets.All);
@@ -44,6 +47,13 @@ public partial class MainWindowViewModel : ObservableObject
             ImageFormat.WebP,
             ImageFormat.Tiff
         ]);
+        var capabilities = _codecCapabilityService.GetCapabilities();
+        if (capabilities.CanEncodeHeic)
+        {
+            OutputFormats.Add(ImageFormat.Heic);
+        }
+
+        CodecDiagnostics = CreateCodecDiagnostics(capabilities);
         OutputModes = new ObservableCollection<OutputMode>(
         [
             OutputMode.OneFormatForAll,
@@ -94,6 +104,24 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _allowTransparencyLoss;
 
     [ObservableProperty]
+    private int? _svgRasterWidth;
+
+    [ObservableProperty]
+    private int? _svgRasterHeight;
+
+    [ObservableProperty]
+    private double _svgScale = 1.0;
+
+    [ObservableProperty]
+    private double _svgDpi = 96.0;
+
+    [ObservableProperty]
+    private bool _svgPreserveTransparency = true;
+
+    [ObservableProperty]
+    private string _svgBackgroundColor = "#FFFFFF";
+
+    [ObservableProperty]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -101,6 +129,9 @@ public partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private string _overallStatus = "Ready";
+
+    [ObservableProperty]
+    private string _codecDiagnostics = string.Empty;
 
     public BatchStatistics Statistics => BatchStatistics.FromJobs(Files.Select(file => file.Job));
 
@@ -127,7 +158,9 @@ public partial class MainWindowViewModel : ObservableObject
     public Task InitializeAsync(AppSettings settings, CancellationToken cancellationToken)
     {
         SelectedOutputMode = settings.Conversion.DefaultOutputMode;
-        SelectedOutputFormat = settings.Conversion.DefaultOutputFormat;
+        SelectedOutputFormat = OutputFormatRules.ResolveUnsupportedOutputFormat(
+            settings.Conversion.DefaultOutputFormat,
+            _codecCapabilityService.CanEncode(ImageFormat.Heic));
         RecursiveFolderScanning = settings.Conversion.RecursiveFolderScanning;
         SelectedPreset = DefaultPresets.GetByName(settings.Conversion.DefaultPreset);
         ReplaceOriginals = settings.Safety.ReplaceOriginals;
@@ -137,6 +170,12 @@ public partial class MainWindowViewModel : ObservableObject
         BackupFolderName = settings.Safety.BackupFolderName;
         PreserveTimestamps = settings.Safety.PreserveTimestamps;
         AllowTransparencyLoss = settings.Safety.AllowTransparencyLoss;
+        SvgRasterWidth = settings.Svg.DefaultWidth;
+        SvgRasterHeight = settings.Svg.DefaultHeight;
+        SvgScale = double.IsFinite(settings.Svg.DefaultScale) && settings.Svg.DefaultScale > 0 ? settings.Svg.DefaultScale : 1.0;
+        SvgDpi = double.IsFinite(settings.Svg.DefaultDpi) && settings.Svg.DefaultDpi > 0 ? settings.Svg.DefaultDpi : 96.0;
+        SvgPreserveTransparency = settings.Svg.PreserveTransparency;
+        SvgBackgroundColor = string.IsNullOrWhiteSpace(settings.Svg.BackgroundColor) ? "#FFFFFF" : settings.Svg.BackgroundColor;
         cancellationToken.ThrowIfCancellationRequested();
         return Task.CompletedTask;
     }
@@ -329,15 +368,16 @@ public partial class MainWindowViewModel : ObservableObject
     private bool CanStart() =>
         !IsConverting &&
         Files.Any(file => OutputFormatRules.IsSupportedSourceFormat(file.SourceFormat)) &&
-        OutputFormatRules.IsSupportedOutputFormat(SelectedOutputFormat);
+        OutputFormatRules.IsSupportedOutputFormat(SelectedOutputFormat, _codecCapabilityService.CanEncode(ImageFormat.Heic));
 
     private async Task ImportAsync(IEnumerable<string> paths, CancellationToken cancellationToken)
     {
         var settings = new ConversionSettings
         {
             OutputMode = SelectedOutputMode,
-            OutputFormat = SelectedOutputFormat,
+            OutputFormat = OutputFormatRules.ResolveUnsupportedOutputFormat(SelectedOutputFormat, _codecCapabilityService.CanEncode(ImageFormat.Heic)),
             PresetName = SelectedPreset?.Name ?? "balanced",
+            SvgRasterization = CreateSvgRasterizationSettings(),
             ReplacementPolicy = CreateReplacementPolicy()
         };
 
@@ -507,10 +547,15 @@ public partial class MainWindowViewModel : ObservableObject
                 Quality = preset.Quality,
                 MetadataPolicy = preset.MetadataPolicy,
                 Resize = preset.Resize,
+                SvgRasterization = CreateSvgRasterizationSettings(),
                 ReplacementPolicy = CreateReplacementPolicy()
             };
 
-            file.Job.OutputFormat = OutputFormatRules.ResolveOutputFormat(SelectedOutputMode, SelectedOutputFormat, file.SourceFormat);
+            file.Job.OutputFormat = OutputFormatRules.ResolveOutputFormat(
+                SelectedOutputMode,
+                SelectedOutputFormat,
+                file.SourceFormat,
+                _codecCapabilityService.CanEncode(ImageFormat.Heic));
             file.Job.AssignedPreset = preset.DisplayName;
             file.RefreshResultProperties();
         }
@@ -565,6 +610,27 @@ public partial class MainWindowViewModel : ObservableObject
         AllowTransparencyLoss = AllowTransparencyLoss
     };
 
+    [RelayCommand]
+    private void ResetSvgRasterization()
+    {
+        SvgRasterWidth = null;
+        SvgRasterHeight = null;
+        SvgScale = 1.0;
+        SvgDpi = 96.0;
+        SvgPreserveTransparency = true;
+        SvgBackgroundColor = "#FFFFFF";
+    }
+
+    private SvgRasterizationSettings CreateSvgRasterizationSettings() => new()
+    {
+        Width = SvgRasterWidth is > 0 ? SvgRasterWidth : null,
+        Height = SvgRasterHeight is > 0 ? SvgRasterHeight : null,
+        Scale = double.IsFinite(SvgScale) && SvgScale > 0 ? SvgScale : 1.0,
+        Dpi = double.IsFinite(SvgDpi) && SvgDpi > 0 ? SvgDpi : 96.0,
+        PreserveTransparency = SvgPreserveTransparency,
+        BackgroundColor = string.IsNullOrWhiteSpace(SvgBackgroundColor) ? "#FFFFFF" : SvgBackgroundColor
+    };
+
     private bool ConfirmReplacementStart()
     {
         var message =
@@ -614,6 +680,11 @@ public partial class MainWindowViewModel : ObservableObject
 
         dispatcher.Invoke(action);
     }
+
+    private static string CreateCodecDiagnostics(ImageCodecCapabilities capabilities) =>
+        $"libvips: {capabilities.LibVipsVersion} | HEIC decode: {Availability(capabilities.CanDecodeHeic)} | HEIC encode: {Availability(capabilities.CanEncodeHeic)} | SVG rasterization: {Availability(capabilities.CanRasterizeSvg)}";
+
+    private static string Availability(bool available) => available ? "Available" : "Unavailable";
 
     private void CancelScanning()
     {

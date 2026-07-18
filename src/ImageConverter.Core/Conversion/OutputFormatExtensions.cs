@@ -10,6 +10,7 @@ public static class OutputFormatExtensions
         ImageFormat.Png => ".png",
         ImageFormat.WebP => ".webp",
         ImageFormat.Tiff => ".tif",
+        ImageFormat.Heic => ".heic",
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported output format.")
     };
 }

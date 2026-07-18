@@ -4,7 +4,7 @@ Windows desktop batch image converter built with C#, .NET 10, WPF, MVVM, depende
 
 ## Current Status
 
-This repository implements the project foundation, Phase 2 standard raster conversion, and Phase 3 safe same-format original replacement:
+This repository implements the project foundation, Phase 2 standard raster conversion, Phase 3 safe same-format original replacement, and Phase 4 HEIC/SVG support:
 
 - layered solution structure across App, Core, Infrastructure, and tests;
 - signature-based source format detection for JPEG, PNG, WebP, and TIFF;
@@ -19,14 +19,19 @@ This repository implements the project foundation, Phase 2 standard raster conve
 - sibling backup folder creation with conflict-safe backup names;
 - explicit confirmation before starting a replacement batch;
 - cancellation and per-file success, warning, failure, output-size, and reduction reporting.
+- content detection for HEIC, HEIF, and SVG;
+- runtime codec diagnostics for libvips, HEIC decode/encode, and SVG rasterization;
+- HEIC output only when the packaged native libvips build confirms encoder availability;
+- secure SVG validation before rasterization, with scripts, DTD/entities, event handlers, and external HTTP/HTTPS/file resources blocked;
+- configurable SVG rasterization width, height, scale, DPI, transparency, and background color.
 
 Original source files are never modified unless replacement is explicitly enabled, the user confirms the batch, output verification succeeds, policy checks pass, and backup succeeds when enabled.
 
 ## Supported Formats
 
-Input: `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`, `.tiff`.
+Input: `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`, `.tiff`, `.heic`, `.heif`, `.svg`.
 
-Output: JPEG, PNG, WebP, TIFF.
+Output: JPEG, PNG, WebP, TIFF, and HEIC only when runtime encoder probing succeeds. SVG is input-only.
 
 Actual source format is detected from file content where practical. Codec availability depends on the packaged libvips/NetVips build.
 
@@ -55,7 +60,9 @@ If any check fails, the original remains untouched and the valid converted outpu
 
 - thumbnail generation is still a placeholder integration point;
 - pause remains unavailable;
-- cross-format original replacement, RAW, HEIC, SVG, animated output, target file size, and advanced metadata editing are not implemented;
+- cross-format original replacement, RAW, animated output, target file size, and advanced metadata editing are not implemented;
+- HEIC/HEIF support depends on the packaged native libvips codec capabilities and does not claim support for every HEIF variant;
+- SVG metadata is not carried into raster outputs, and SVG originals are never replaced;
 - metadata support is limited to libvips encoder keep/remove behavior;
 - TIFF and WebP support depends on codecs included in the native libvips package.
 

@@ -12,6 +12,9 @@ public sealed class OutputFormatRulesTests
         Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Png));
         Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.WebP));
         Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Tiff));
+        Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Heic));
+        Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Heif));
+        Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Svg));
         Assert.False(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Gif));
         Assert.False(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Unknown));
     }
@@ -36,5 +39,21 @@ public sealed class OutputFormatRulesTests
             ImageFormat.Png);
 
         Assert.Equal(ImageFormat.WebP, resolved);
+    }
+
+    [Fact]
+    public void Heic_output_requires_encoder_capability()
+    {
+        Assert.False(OutputFormatRules.IsSupportedOutputFormat(ImageFormat.Heic, heicEncodingAvailable: false));
+        Assert.True(OutputFormatRules.IsSupportedOutputFormat(ImageFormat.Heic, heicEncodingAvailable: true));
+        Assert.False(OutputFormatRules.IsSupportedOutputFormat(ImageFormat.Svg, heicEncodingAvailable: true));
+        Assert.False(OutputFormatRules.IsSupportedOutputFormat(ImageFormat.Heif, heicEncodingAvailable: true));
+    }
+
+    [Fact]
+    public void Unsupported_persisted_output_recovers_to_webp()
+    {
+        Assert.Equal(ImageFormat.WebP, OutputFormatRules.ResolveUnsupportedOutputFormat(ImageFormat.Heic, heicEncodingAvailable: false));
+        Assert.Equal(ImageFormat.Heic, OutputFormatRules.ResolveUnsupportedOutputFormat(ImageFormat.Heic, heicEncodingAvailable: true));
     }
 }

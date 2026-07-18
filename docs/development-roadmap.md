@@ -29,11 +29,21 @@
 - rejected replacement keeps the original untouched and retains the converted output in `Converted`;
 - cross-format replacement is rejected for this phase.
 
+## Completed: Phase 4 - HEIC and SVG
+
+- added HEIC/HEIF/SVG content detection;
+- added runtime libvips codec diagnostics;
+- enabled HEIC/HEIF input when decode support is available;
+- enabled HEIC output only when encoder probing succeeds;
+- added secure SVG inspection and rasterization to JPEG, PNG, WebP, TIFF, and HEIC when available;
+- added SVG rasterization controls for width, height, scale, DPI, transparency, and background;
+- kept SVG input-only and blocked original replacement for SVG sources.
+
 ## Recommended Next Task
 
-Continue Phase 3 hardening:
+Continue Phase 4 hardening:
 
 - real thumbnail generation and caching;
-- richer UI validation and manual QA for large batches;
+- richer UI validation and manual QA for HEIC codec variants and SVG edge cases;
 - optional dedicated queue coordinator with pause/resume if needed;
-- complete manual safety testing on locked files, read-only files, denied backup folders, and disk-failure scenarios.
+- complete manual HEIC/SVG safety testing on real iPhone HEIC files and hostile SVG samples.

@@ -19,6 +19,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -87,6 +88,49 @@
         </Border>
 
         <Border Grid.Row="3"
+                Margin="0,0,0,16"
+                Padding="12"
+                BorderBrush="#D0D7DE"
+                BorderThickness="1"
+                CornerRadius="6">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock FontWeight="SemiBold" Text="SVG rasterization and codec diagnostics" />
+                <WrapPanel Grid.Row="1" Margin="0,8,0,0">
+                    <StackPanel Margin="0,0,14,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Width" />
+                        <TextBox Width="70" Text="{Binding SvgRasterWidth, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Height" />
+                        <TextBox Width="70" Text="{Binding SvgRasterHeight, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Scale" />
+                        <TextBox Width="60" Text="{Binding SvgScale, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="DPI" />
+                        <TextBox Width="60" Text="{Binding SvgDpi, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <CheckBox Margin="0,0,14,8" Content="Preserve transparency" IsChecked="{Binding SvgPreserveTransparency}" />
+                    <StackPanel Margin="0,0,14,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Background" />
+                        <TextBox Width="86" Text="{Binding SvgBackgroundColor, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <Button Margin="0,0,14,8" Padding="10,3" Command="{Binding ResetSvgRasterizationCommand}" Content="Reset" />
+                    <TextBlock Margin="0,2,0,8"
+                               VerticalAlignment="Center"
+                               Text="SVG is rasterized into pixels; larger dimensions use more memory. External content and scripts are blocked. SVG cannot replace the original source." />
+                    <TextBlock Margin="0,2,0,8" VerticalAlignment="Center" Text="{Binding CodecDiagnostics}" />
+                </WrapPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="4"
                 Padding="8"
                 BorderBrush="#D0D7DE"
                 BorderThickness="1"
@@ -133,7 +177,7 @@
             </DataGrid>
         </Border>
 
-        <Grid Grid.Row="4" Margin="0,16,0,0">
+        <Grid Grid.Row="5" Margin="0,16,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

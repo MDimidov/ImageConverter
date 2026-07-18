@@ -15,3 +15,5 @@ Run these checks with disposable files only.
 - Transparent PNG to JPEG replacement is rejected by default.
 - Application restart keeps replacement disabled by default unless saved settings explicitly enable it.
 - Malformed settings JSON recovers to safe defaults with replacement disabled.
+- SVG source conversion keeps the original SVG untouched even when replacement is enabled.
+- HEIC replacement is attempted only for HEIC-to-HEIC when decode and encode are available; HEIF replacement is rejected.

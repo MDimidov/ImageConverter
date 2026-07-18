@@ -68,3 +68,9 @@ Infrastructure owns file-system side effects through `ISafeFileReplacementServic
 The App layer exposes safety controls and requires explicit confirmation before starting a replacement batch. ViewModels pass `ReplacementPolicy` through `ConversionSettings`; WPF code-behind does not contain replacement logic.
 
 Cross-format replacement is intentionally rejected in this phase because the current safe operation replaces the existing source path atomically and does not provide a tested transaction that changes the final extension while removing the old source.
+
+## Phase 4 HEIC and SVG
+
+Core owns the format capability model, SVG security/rasterization settings, and pure SVG dimension resolution. Infrastructure owns libvips probing, HEIC/HEIF decode and HEIC encode calls, SVG XML inspection, SVG rasterization, and output verification.
+
+HEIC output is only exposed when runtime probing confirms `heifsave` can create and reopen a file. SVG is input-only. SVG files are inspected with a secure XML reader before libvips sees them; DTD/entity expansion, scripts, event-handler attributes, and external HTTP/HTTPS/file resources are rejected. The current rasterizer is libvips SVG loading after this validation layer.

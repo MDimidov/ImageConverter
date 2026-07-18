@@ -12,6 +12,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddImageConverterInfrastructure(this IServiceCollection services)
     {
         services.AddSingleton<IFileFormatDetector, FileSignatureFormatDetector>();
+        services.AddSingleton<IImageCodecCapabilityService, NetVipsImageCodecCapabilityService>();
         services.AddSingleton<IImageInspector, NetVipsImageInspector>();
         services.AddSingleton<IThumbnailService, PlaceholderThumbnailService>();
         services.AddSingleton<ISettingsService, JsonSettingsService>();

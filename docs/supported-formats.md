@@ -1,6 +1,6 @@
 # Supported Formats
 
-## Current Phase 3 Scope
+## Current Phase 4 Scope
 
 Supported input extensions:
 
@@ -10,6 +10,9 @@ Supported input extensions:
 - `.webp`
 - `.tif`
 - `.tiff`
+- `.heic`
+- `.heif`
+- `.svg`
 
 Supported output formats:
 
@@ -17,14 +20,15 @@ Supported output formats:
 - PNG
 - WebP
 - TIFF
+- HEIC, only when runtime encoder probing succeeds
 
 The application detects the actual source format from file signatures where practical. A supported extension alone is not treated as proof that the file is valid.
 
 ## Conversion Combinations
 
-The current conversion service supports JPEG, PNG, WebP, and TIFF to any of JPEG, PNG, WebP, and TIFF, subject to native codec availability in the packaged libvips build.
+The conversion service supports JPEG, PNG, WebP, TIFF, HEIC/HEIF, and SVG inputs to JPEG, PNG, WebP, and TIFF. HEIC output is additionally supported only when runtime probing confirms encoder availability.
 
-Preserve-original-format mode re-encodes each file to its detected raster format. For example, a PNG remains PNG and a WebP remains WebP.
+Preserve-original-format mode re-encodes each file to its detected raster format when that output format is supported. SVG and HEIF are input-only and recover to a supported raster output instead of producing `.svg` or `.heif` output.
 
 ## Output Folder Behavior
 
@@ -32,6 +36,9 @@ Converted files are placed in a `Converted` subfolder next to the source file. T
 
 ```text
 photo.jpg -> Converted/photo_converted.webp
+diagram.svg -> Converted/diagram_converted.png
+photo.heic -> Converted/photo_converted.webp
+photo.jpg -> Converted/photo_converted.heic
 ```
 
 When a file already exists, the application automatically renames the output:
@@ -52,8 +59,10 @@ Metadata handling is currently limited to libvips encoder keep/remove behavior f
 
 JPEG does not support transparency. When a transparent source is converted to JPEG, the image is flattened against white and a warning is returned.
 
-TIFF and WebP availability depends on the native libvips package. Missing decoder or encoder support is reported as a conversion failure instead of modifying the source file.
+TIFF, WebP, HEIC/HEIF, and SVG availability depends on the native libvips package. Missing decoder or encoder support is reported as a per-file failure instead of modifying the source file.
+
+SVG files are rasterized into pixels. Scripts, DTD/entities, event handlers, external images, external stylesheets/fonts, remote URLs, and `file://` references are blocked before rasterization. SVG metadata is not copied into output files.
 
 ## Out of Scope
 
-The current phase does not support RAW, HEIC, SVG rasterization, GIF or animated output, target file size, cross-format source replacement, backup cleanup, cloud services, telemetry, or advanced metadata editor UI.
+The current phase does not support RAW, GIF or animated output, target file size, SVG output, raster-to-vector conversion, cross-format source replacement, backup cleanup, cloud services, telemetry, or advanced metadata editor UI.

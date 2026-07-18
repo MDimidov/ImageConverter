@@ -36,6 +36,11 @@ public sealed class ReplacementPolicyEvaluator
             return Reject(ReplacementDecision.RejectedRawSource, ReplacementFailureCode.RawSourceRejected);
         }
 
+        if (context.SourceFormat == ImageFormat.Svg)
+        {
+            return Reject(ReplacementDecision.RejectedUnsupportedSource, ReplacementFailureCode.UnsupportedSourceFormat);
+        }
+
         if (!OutputFormatRules.IsSupportedSourceFormat(context.SourceFormat))
         {
             return Reject(ReplacementDecision.RejectedUnsupportedSource, ReplacementFailureCode.UnsupportedSourceFormat);

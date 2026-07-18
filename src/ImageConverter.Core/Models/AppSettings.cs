@@ -12,7 +12,49 @@ public sealed class AppSettings
 
     public SafetySettings Safety { get; init; } = new();
 
+    public SvgSettings Svg { get; init; } = new();
+
     public static AppSettings Default => new();
+}
+
+public sealed class SvgSettings
+{
+    public int? DefaultWidth { get; init; }
+    public int? DefaultHeight { get; init; }
+    public double DefaultScale { get; init; } = 1.0;
+    public double DefaultDpi { get; init; } = 96.0;
+    public int FallbackWidth { get; init; } = 1920;
+    public int FallbackHeight { get; init; } = 1080;
+    public int MaximumWidth { get; init; } = 16_384;
+    public int MaximumHeight { get; init; } = 16_384;
+    public double MaximumMegapixels { get; init; } = 100;
+    public long MaximumInputBytes { get; init; } = 10_485_760;
+    public bool PreserveTransparency { get; init; } = true;
+    public string BackgroundColor { get; init; } = "#FFFFFF";
+    public bool AllowExternalResources { get; init; }
+    public bool AllowScripts { get; init; }
+    public bool AllowExternalEntities { get; init; }
+
+    public SvgRasterizationSettings ToRasterizationSettings() => new()
+    {
+        Width = DefaultWidth is > 0 ? DefaultWidth : null,
+        Height = DefaultHeight is > 0 ? DefaultHeight : null,
+        Scale = double.IsFinite(DefaultScale) && DefaultScale > 0 ? DefaultScale : 1.0,
+        Dpi = double.IsFinite(DefaultDpi) && DefaultDpi > 0 ? DefaultDpi : 96.0,
+        PreserveTransparency = PreserveTransparency,
+        BackgroundColor = string.IsNullOrWhiteSpace(BackgroundColor) ? "#FFFFFF" : BackgroundColor
+    };
+
+    public SvgSecurityPolicy ToSecurityPolicy() => new SvgSecurityPolicy
+    {
+        MaximumInputBytes = MaximumInputBytes,
+        MaximumWidth = MaximumWidth,
+        MaximumHeight = MaximumHeight,
+        MaximumMegapixels = MaximumMegapixels,
+        AllowExternalResources = false,
+        AllowScripts = false,
+        AllowExternalEntities = false
+    }.Sanitize();
 }
 
 public sealed class GeneralSettings
