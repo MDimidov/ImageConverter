@@ -1,0 +1,17 @@
+# Manual Safety Test Checklist
+
+Run these checks with disposable files only.
+
+- Same-format JPEG replacement creates a backup and replaces the original only after confirmation.
+- Replacement is skipped when the output is larger.
+- Replacement is skipped when the minimum reduction threshold is not reached.
+- Backup folder is created before replacement.
+- Existing backup conflict creates `photo_1.jpg`, `photo_2.jpg`, and does not overwrite existing backups.
+- Cancellation before replacement preserves the original.
+- Locked source file fails safely and preserves the original.
+- Read-only source file fails safely or preserves attributes without deleting the original.
+- Denied backup folder prevents replacement.
+- Disk-write failure, where practical, preserves the original.
+- Transparent PNG to JPEG replacement is rejected by default.
+- Application restart keeps replacement disabled by default unless saved settings explicitly enable it.
+- Malformed settings JSON recovers to safe defaults with replacement disabled.

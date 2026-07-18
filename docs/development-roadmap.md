@@ -20,10 +20,20 @@
 - transparent PNG/WebP/TIFF to JPEG flattening against white with a warning;
 - source files are never modified.
 
+## Completed: Phase 3 - Safe Original File Replacement
+
+- replacement is disabled by default and requires explicit batch confirmation;
+- replacement policy supports replace-only-if-smaller, minimum reduction, backups, timestamp preservation, and transparency-loss rejection;
+- same-format/same-extension JPEG, PNG, WebP, and TIFF replacement uses verified output plus Windows `File.Replace`;
+- backups are copied to a sibling `Backup` folder with conflict-safe names and verified before replacement;
+- rejected replacement keeps the original untouched and retains the converted output in `Converted`;
+- cross-format replacement is rejected for this phase.
+
 ## Recommended Next Task
 
-Continue Phase 2 hardening:
+Continue Phase 3 hardening:
 
 - real thumbnail generation and caching;
 - richer UI validation and manual QA for large batches;
-- optional dedicated queue coordinator with pause/resume if needed.
+- optional dedicated queue coordinator with pause/resume if needed;
+- complete manual safety testing on locked files, read-only files, denied backup folders, and disk-failure scenarios.

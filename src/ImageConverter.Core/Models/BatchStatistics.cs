@@ -1,0 +1,69 @@
+using ImageConverter.Core.Enums;
+
+namespace ImageConverter.Core.Models;
+
+public sealed record BatchStatistics(
+    int Total,
+    int Ready,
+    int Processing,
+    int Completed,
+    int CompletedWithWarnings,
+    int Skipped,
+    int Unsupported,
+    int Failed,
+    int Cancelled,
+    int Terminal,
+    double ProgressPercentage)
+{
+    public static BatchStatistics FromJobs(IEnumerable<ConversionJob> jobs)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+
+        var snapshot = jobs.ToList();
+        var total = snapshot.Count;
+        var ready = snapshot.Count(job => job.Status == ConversionStatus.Ready);
+        var processing = snapshot.Count(job => IsProcessing(job.Status));
+        var completedWithWarnings = snapshot.Count(job => job.Status == ConversionStatus.CompletedWithWarning);
+        var completed = snapshot.Count(job => job.Status is ConversionStatus.Completed or ConversionStatus.CompletedWithWarning);
+        var skipped = snapshot.Count(job => job.Status == ConversionStatus.Skipped);
+        var unsupported = snapshot.Count(job => job.Status == ConversionStatus.Unsupported);
+        var failed = snapshot.Count(job => job.Status == ConversionStatus.Failed);
+        var cancelled = snapshot.Count(job => job.Status == ConversionStatus.Cancelled);
+        var terminal = completed + skipped + unsupported + failed + cancelled;
+        var progress = total == 0 ? 0 : terminal / (double)total * 100;
+
+        return new BatchStatistics(
+            total,
+            ready,
+            processing,
+            completed,
+            completedWithWarnings,
+            skipped,
+            unsupported,
+            failed,
+            cancelled,
+            terminal,
+            progress);
+    }
+
+    public static bool IsTerminal(ConversionStatus status) =>
+        status is ConversionStatus.Completed
+            or ConversionStatus.CompletedWithWarning
+            or ConversionStatus.Skipped
+            or ConversionStatus.Unsupported
+            or ConversionStatus.Failed
+            or ConversionStatus.Cancelled;
+
+    private static bool IsProcessing(ConversionStatus status) =>
+        status is ConversionStatus.Queued
+            or ConversionStatus.Validating
+            or ConversionStatus.Reading
+            or ConversionStatus.Decoding
+            or ConversionStatus.Transforming
+            or ConversionStatus.Encoding
+            or ConversionStatus.Verifying
+            or ConversionStatus.EvaluatingReplacement
+            or ConversionStatus.CreatingBackup
+            or ConversionStatus.Replacing
+            or ConversionStatus.Running;
+}

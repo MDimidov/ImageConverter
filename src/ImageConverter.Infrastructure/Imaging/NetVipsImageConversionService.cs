@@ -14,14 +14,25 @@ public sealed class NetVipsImageConversionService : IImageConversionService
     public const string TransparencyRemovedWarning = "Transparency was removed because JPEG does not support an alpha channel. A white background was applied.";
 
     private readonly IFileFormatDetector _fileFormatDetector;
+    private readonly ISafeFileReplacementService? _safeFileReplacementService;
     private readonly ILogger<NetVipsImageConversionService> _logger;
     private readonly OutputPathGenerator _outputPathGenerator = new();
+    private readonly ReplacementPolicyEvaluator _replacementPolicyEvaluator = new();
 
     public NetVipsImageConversionService(
         IFileFormatDetector fileFormatDetector,
         ILogger<NetVipsImageConversionService> logger)
+        : this(fileFormatDetector, null, logger)
+    {
+    }
+
+    public NetVipsImageConversionService(
+        IFileFormatDetector fileFormatDetector,
+        ISafeFileReplacementService? safeFileReplacementService,
+        ILogger<NetVipsImageConversionService> logger)
     {
         _fileFormatDetector = fileFormatDetector;
+        _safeFileReplacementService = safeFileReplacementService;
         _logger = logger;
         NetVips.Cache.MaxFiles = 0;
         NetVips.Cache.Max = 0;
@@ -120,10 +131,95 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 
             var outputInfo = new FileInfo(destinationPath);
             var reduction = ConversionMath.CalculateReductionPercentage(sourceInfo.Length, outputInfo.Length);
+            var replacementPolicy = job.Settings.ReplacementPolicy;
+            var replacementDecision = ReplacementDecision.NotRequested;
+            var replacementMessage = "Replacement was not requested.";
+            var replacementPerformed = false;
+            string? backupPath = null;
+            var finalPath = destinationPath;
+
+            if (replacementPolicy.ReplaceOriginal)
+            {
+                Report(progress, ConversionStatus.EvaluatingReplacement, "Evaluating replacement policy.");
+                var sameExtension = string.Equals(Path.GetExtension(job.SourcePath), Path.GetExtension(destinationPath), StringComparison.OrdinalIgnoreCase);
+                var evaluation = _replacementPolicyEvaluator.Evaluate(
+                    replacementPolicy,
+                    new ReplacementEvaluationContext
+                    {
+                        SourceFormat = detected.Format,
+                        SourceSizeBytes = sourceInfo.Length,
+                        OutputSizeBytes = outputInfo.Length,
+                        OutputVerified = true,
+                        WouldLoseTransparency = WillDiscardTransparency(outputFormat, hasAlpha),
+                        UnsafePath = !sameExtension || string.Equals(Path.GetFullPath(job.SourcePath), Path.GetFullPath(destinationPath), StringComparison.OrdinalIgnoreCase),
+                        IsCancellationRequested = cancellationToken.IsCancellationRequested
+                    });
+
+                replacementDecision = evaluation.Decision;
+                replacementMessage = CreateReplacementMessage(evaluation.Decision);
+
+                _logger.LogInformation(
+                    "Replacement evaluated for {SourcePath}. Policy replace {ReplaceOriginal}, smaller {ReplaceOnlyIfSmaller}, minimum reduction {MinimumReduction}. Source bytes {SourceBytes}, output bytes {OutputBytes}, reduction {Reduction}, decision {Decision}.",
+                    job.SourcePath,
+                    replacementPolicy.ReplaceOriginal,
+                    replacementPolicy.ReplaceOnlyIfSmaller,
+                    replacementPolicy.MinimumReductionPercentage,
+                    sourceInfo.Length,
+                    outputInfo.Length,
+                    evaluation.ReductionPercentage,
+                    evaluation.Decision);
+
+                if (evaluation.IsAllowed)
+                {
+                    if (_safeFileReplacementService is null)
+                    {
+                        replacementDecision = ReplacementDecision.Failed;
+                        replacementMessage = "Replacement service is not available.";
+                    }
+                    else
+                    {
+                        if (replacementPolicy.CreateBackup)
+                        {
+                            Report(progress, ConversionStatus.CreatingBackup, "Creating backup.");
+                        }
+
+                        Report(progress, ConversionStatus.Replacing, "Replacing original.");
+                        var replacementResult = await _safeFileReplacementService.ReplaceAsync(job.SourcePath, destinationPath, replacementPolicy, cancellationToken);
+                        replacementDecision = replacementResult.Decision;
+                        replacementMessage = replacementResult.ErrorMessage is null
+                            ? CreateReplacementMessage(replacementResult.Decision)
+                            : $"{replacementResult.Decision}: {replacementResult.ErrorMessage}";
+                        replacementPerformed = replacementResult.Success;
+                        backupPath = replacementResult.BackupPath;
+                        finalPath = replacementResult.FinalPath ?? finalPath;
+
+                        if (replacementResult.Success)
+                        {
+                            try
+                            {
+                                if (File.Exists(destinationPath))
+                                {
+                                    File.Delete(destinationPath);
+                                }
+                            }
+                            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                            {
+                                warnings.Add($"Converted output cleanup failed after replacement: {exception.Message}");
+                            }
+                        }
+                    }
+                }
+
+                if (!replacementPerformed && replacementDecision != ReplacementDecision.NotRequested)
+                {
+                    warnings.Add(replacementMessage);
+                }
+            }
+
             stopwatch.Stop();
 
             _logger.LogInformation(
-                "Converted {SourcePath} from {SourceFormat} to {OutputFormat}. Preset {Preset}. Source {SourceWidth}x{SourceHeight}, output {OutputWidth}x{OutputHeight}. Source bytes {SourceBytes}, output bytes {OutputBytes}, duration {DurationMs}ms, warnings {Warnings}.",
+                "Converted {SourcePath} from {SourceFormat} to {OutputFormat}. Preset {Preset}. Source {SourceWidth}x{SourceHeight}, output {OutputWidth}x{OutputHeight}. Source bytes {SourceBytes}, output bytes {OutputBytes}, duration {DurationMs}ms, replacement {ReplacementDecision}, backup {BackupPath}, warnings {Warnings}.",
                 job.SourcePath,
                 detected.Format,
                 outputFormat,
@@ -135,18 +231,27 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 sourceInfo.Length,
                 outputInfo.Length,
                 stopwatch.ElapsedMilliseconds,
+                replacementDecision,
+                backupPath,
                 string.Join("; ", warnings));
 
-            Report(progress, ConversionStatus.Completed, "Completed.");
+            Report(progress, warnings.Count == 0 ? ConversionStatus.Completed : ConversionStatus.CompletedWithWarning, "Completed.");
             return new ConversionResult
             {
                 Success = true,
-                OutputPath = destinationPath,
-                OutputSizeBytes = outputInfo.Length,
+                OutputPath = finalPath,
+                OutputSizeBytes = replacementPerformed ? new FileInfo(finalPath).Length : outputInfo.Length,
                 ReductionPercentage = reduction,
                 OutputWidth = expectedDimensions.Width,
                 OutputHeight = expectedDimensions.Height,
-                Warnings = warnings
+                Warnings = warnings,
+                ReplacementRequested = replacementPolicy.ReplaceOriginal,
+                ReplacementPerformed = replacementPerformed,
+                ReplacementDecision = replacementDecision,
+                ReplacementMessage = replacementMessage,
+                BackupPath = backupPath,
+                OriginalPath = job.SourcePath,
+                FinalPath = finalPath
             };
         }
         catch (OperationCanceledException)
@@ -286,5 +391,24 @@ public sealed class NetVipsImageConversionService : IImageConversionService
     {
         ErrorCode = code,
         ErrorMessage = message
+    };
+
+    private static string CreateReplacementMessage(ReplacementDecision decision) => decision switch
+    {
+        ReplacementDecision.NotRequested => "NotRequested: Replacement was not requested.",
+        ReplacementDecision.Allowed => "Allowed: Replacement was allowed.",
+        ReplacementDecision.Replaced => "Replaced: Original file was replaced after verification.",
+        ReplacementDecision.RejectedOutputNotSmaller => "RejectedOutputNotSmaller: Original replacement skipped because the converted output is not smaller.",
+        ReplacementDecision.RejectedMinimumReductionNotReached => "RejectedMinimumReductionNotReached: Original replacement skipped because the minimum reduction was not reached.",
+        ReplacementDecision.RejectedUnsupportedSource => "RejectedUnsupportedSource: Original replacement skipped because the source format is not supported for replacement.",
+        ReplacementDecision.RejectedRawSource => "RejectedRawSource: Original replacement skipped because RAW sources are never replaced.",
+        ReplacementDecision.RejectedAnimationLoss => "RejectedAnimationLoss: Original replacement skipped because animation loss is not allowed.",
+        ReplacementDecision.RejectedTransparencyLoss => "RejectedTransparencyLoss: Original replacement skipped because transparency loss is not allowed.",
+        ReplacementDecision.RejectedVerificationFailure => "RejectedVerificationFailure: Original replacement skipped because output verification failed.",
+        ReplacementDecision.RejectedBackupFailure => "RejectedBackupFailure: Original replacement skipped because backup creation failed.",
+        ReplacementDecision.RejectedUnsafePath => "RejectedUnsafePath: Original replacement skipped because the path or format change is unsafe.",
+        ReplacementDecision.RejectedCancelled => "RejectedCancelled: Original replacement skipped because cancellation was requested.",
+        ReplacementDecision.Failed => "Failed: Original replacement failed.",
+        _ => $"{decision}: Original replacement skipped."
     };
 }

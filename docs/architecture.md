@@ -52,4 +52,19 @@ View models depend on Core abstractions and do not contain image-processing code
 
 - replace `PlaceholderThumbnailService` with cached low-resolution thumbnails;
 - add a dedicated queue coordinator if pause/resume or retry becomes more complex;
-- add safe source-file replacement in a later phase without changing the current source-protection rule.
+
+## Phase 3 Safe Replacement
+
+Core owns replacement policy models, structured decisions, failure codes, and pure policy evaluation through `ReplacementPolicyEvaluator`.
+
+Infrastructure owns file-system side effects through `ISafeFileReplacementService`/`SafeFileReplacementService`:
+
+- path normalization and identical-path rejection;
+- same-extension enforcement for Phase 3;
+- backup creation and size verification;
+- cancellation check immediately before replacement;
+- Windows `File.Replace` as the primary replacement operation.
+
+The App layer exposes safety controls and requires explicit confirmation before starting a replacement batch. ViewModels pass `ReplacementPolicy` through `ConversionSettings`; WPF code-behind does not contain replacement logic.
+
+Cross-format replacement is intentionally rejected in this phase because the current safe operation replaces the existing source path atomically and does not provide a tested transaction that changes the final extension while removing the old source.

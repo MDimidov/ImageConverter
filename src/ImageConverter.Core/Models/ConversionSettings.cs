@@ -15,4 +15,6 @@ public sealed class ConversionSettings
     public MetadataPolicy MetadataPolicy { get; set; } = MetadataPolicy.PreserveEssential;
 
     public ResizeSettings Resize { get; set; } = ResizeSettings.None;
+
+    public ReplacementPolicy ReplacementPolicy { get; set; } = new();
 }

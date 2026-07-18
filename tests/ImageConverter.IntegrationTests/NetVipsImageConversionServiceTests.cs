@@ -1,6 +1,7 @@
 using ImageConverter.App.ViewModels;
 using ImageConverter.Core.Enums;
 using ImageConverter.Core.Models;
+using ImageConverter.Infrastructure.FileSystem;
 using ImageConverter.Infrastructure.Imaging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetVips;
@@ -196,6 +197,92 @@ public sealed class NetVipsImageConversionServiceTests : IDisposable
         Assert.Equal("cancelled", result.ErrorCode);
     }
 
+    [Fact]
+    public async Task Cross_format_replacement_is_rejected_but_conversion_succeeds()
+    {
+        var source = Path.Combine(_directory, "replace-cross-format.png");
+        SaveTestImage(source, ImageFormat.Png, withAlpha: false, width: 40, height: 30);
+        var originalBytes = await File.ReadAllBytesAsync(source);
+        var service = CreateReplacementService();
+        var job = CreateJob(source, ImageFormat.Png, ImageFormat.Jpeg);
+        job.Settings.ReplacementPolicy = new ReplacementPolicy
+        {
+            ReplaceOriginal = true,
+            ReplaceOnlyIfSmaller = false,
+            CreateBackup = true
+        };
+
+        var result = await service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.False(result.ReplacementPerformed);
+        Assert.Equal(ReplacementDecision.RejectedUnsafePath, result.ReplacementDecision);
+        Assert.Contains(result.Warnings, warning => warning.Contains("RejectedUnsafePath", StringComparison.Ordinal));
+        Assert.NotNull(result.OutputPath);
+        Assert.True(File.Exists(result.OutputPath));
+        Assert.Equal(originalBytes, await File.ReadAllBytesAsync(source));
+    }
+
+    [Fact]
+    public async Task Same_format_replacement_with_backup_succeeds()
+    {
+        var source = Path.Combine(_directory, "replace-same-format.jpg");
+        SaveTestImage(source, ImageFormat.Jpeg, withAlpha: false, width: 40, height: 30);
+        var service = CreateReplacementService();
+        var job = CreateJob(source, ImageFormat.Jpeg, ImageFormat.Jpeg);
+        job.Settings.ReplacementPolicy = new ReplacementPolicy
+        {
+            ReplaceOriginal = true,
+            ReplaceOnlyIfSmaller = false,
+            CreateBackup = true,
+            BackupFolderName = "Backup"
+        };
+
+        var result = await service.ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.True(result.ReplacementPerformed);
+        Assert.Equal(ReplacementDecision.Replaced, result.ReplacementDecision);
+        Assert.Equal(source, result.OutputPath);
+        Assert.NotNull(result.BackupPath);
+        Assert.True(File.Exists(result.BackupPath));
+        Assert.StartsWith(Path.Combine(_directory, "Backup"), result.BackupPath, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Same_format_replacement_access_failure_preserves_source_and_converted_output()
+    {
+        var source = Path.Combine(_directory, "replace-readonly.jpg");
+        SaveTestImage(source, ImageFormat.Jpeg, withAlpha: false, width: 40, height: 30);
+        var originalBytes = await File.ReadAllBytesAsync(source);
+        File.SetAttributes(source, File.GetAttributes(source) | FileAttributes.ReadOnly);
+        var service = CreateReplacementService();
+        var job = CreateJob(source, ImageFormat.Jpeg, ImageFormat.Jpeg);
+        job.Settings.ReplacementPolicy = new ReplacementPolicy
+        {
+            ReplaceOriginal = true,
+            ReplaceOnlyIfSmaller = false,
+            CreateBackup = true
+        };
+
+        try
+        {
+            var result = await service.ConvertAsync(job, null, CancellationToken.None);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.False(result.ReplacementPerformed);
+            Assert.Equal(ReplacementDecision.Failed, result.ReplacementDecision);
+            Assert.Contains("Failed", result.Warnings[0]);
+            Assert.NotNull(result.OutputPath);
+            Assert.True(File.Exists(result.OutputPath));
+            Assert.Equal(originalBytes, await File.ReadAllBytesAsync(source));
+        }
+        finally
+        {
+            File.SetAttributes(source, File.GetAttributes(source) & ~FileAttributes.ReadOnly);
+        }
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directory))
@@ -267,4 +354,10 @@ public sealed class NetVipsImageConversionServiceTests : IDisposable
 
     private static bool IsTransparencyWarning(string warning) =>
         string.Equals(warning, NetVipsImageConversionService.TransparencyRemovedWarning, StringComparison.Ordinal);
+
+    private static NetVipsImageConversionService CreateReplacementService() =>
+        new(
+            new FileSignatureFormatDetector(),
+            new SafeFileReplacementService(NullLogger<SafeFileReplacementService>.Instance),
+            NullLogger<NetVipsImageConversionService>.Instance);
 }

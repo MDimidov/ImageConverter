@@ -12,10 +12,15 @@ public enum ConversionStatus
     Transforming = 7,
     Encoding = 8,
     Verifying = 9,
-    Completed = 10,
-    Skipped = 11,
-    Failed = 12,
-    Cancelled = 13,
-    Paused = 14,
-    Running = 15
+    EvaluatingReplacement = 10,
+    CreatingBackup = 11,
+    Replacing = 12,
+    Completed = 13,
+    CompletedWithWarning = 14,
+    Skipped = 15,
+    Unsupported = 16,
+    Failed = 17,
+    Cancelled = 18,
+    Paused = 19,
+    Running = 20
 }

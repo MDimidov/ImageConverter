@@ -18,6 +18,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -34,10 +35,10 @@
 
         <Grid Grid.Row="1" Margin="0,0,0,16">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220" />
-                <ColumnDefinition Width="220" />
-                <ColumnDefinition Width="220" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="220" />
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Margin="0,0,16,0">
                 <TextBlock Margin="0,0,0,6" FontWeight="SemiBold" Text="Output Mode" />
@@ -58,6 +59,34 @@
         </Grid>
 
         <Border Grid.Row="2"
+                Margin="0,0,0,16"
+                Padding="12"
+                BorderBrush="#B42318"
+                BorderThickness="1"
+                CornerRadius="6">
+            <StackPanel>
+                <TextBlock FontWeight="SemiBold" Text="Safety: original replacement" />
+                <TextBlock Margin="0,4,0,10"
+                           Text="Replacement is off by default. When enabled, originals are replaced only after conversion, verification, policy checks, and optional backup creation succeed." />
+                <WrapPanel>
+                    <CheckBox Margin="0,0,18,8" Content="Replace originals" IsChecked="{Binding ReplaceOriginals}" />
+                    <CheckBox Margin="0,0,18,8" Content="Replace only if smaller" IsChecked="{Binding ReplaceOnlyIfSmaller}" IsEnabled="{Binding ReplaceOriginals}" />
+                    <StackPanel Margin="0,0,18,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Minimum reduction %" />
+                        <TextBox Width="70" Text="{Binding MinimumReductionPercentage, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ReplaceOriginals}" />
+                    </StackPanel>
+                    <CheckBox Margin="0,0,18,8" Content="Create backup" IsChecked="{Binding CreateBackup}" IsEnabled="{Binding ReplaceOriginals}" />
+                    <StackPanel Margin="0,0,18,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Backup folder" />
+                        <TextBox Width="120" Text="{Binding BackupFolderName, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ReplaceOriginals}" />
+                    </StackPanel>
+                    <CheckBox Margin="0,0,18,8" Content="Preserve timestamps" IsChecked="{Binding PreserveTimestamps}" IsEnabled="{Binding ReplaceOriginals}" />
+                    <CheckBox Margin="0,0,18,8" Content="Allow transparency loss" IsChecked="{Binding AllowTransparencyLoss}" IsEnabled="{Binding ReplaceOriginals}" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="3"
                 Padding="8"
                 BorderBrush="#D0D7DE"
                 BorderThickness="1"
@@ -82,7 +111,14 @@
                     <DataGridTextColumn Binding="{Binding OutputSizeBytes, Converter={StaticResource FileSizeConverter}}" Header="Output Size" Width="110" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding ReductionPercentage, StringFormat={}{0:0.##}%}" Header="Reduction" Width="100" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding OutputPath}" Header="Output Path" Width="240" IsReadOnly="True" />
-                    <DataGridTextColumn Binding="{Binding WarningOrError}" Header="Warning / Error" Width="*" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding WarningOrError}" Header="Warning / Error" Width="*" IsReadOnly="True">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                <Setter Property="ToolTip" Value="{Binding WarningOrError}" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
                     <DataGridTemplateColumn Header="Folder" Width="90">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
@@ -97,7 +133,7 @@
             </DataGrid>
         </Border>
 
-        <Grid Grid.Row="3" Margin="0,16,0,0">
+        <Grid Grid.Row="4" Margin="0,16,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -111,8 +147,10 @@
                 <TextBlock Text="{Binding TotalCount, StringFormat=Total: {0}}" />
                 <TextBlock Text="{Binding ReadyCount, StringFormat=Ready: {0}}" />
                 <TextBlock Text="{Binding CompletedCount, StringFormat=Completed: {0}}" />
+                <TextBlock Text="{Binding CompletedWithWarningsCount, StringFormat=With warnings: {0}}" />
                 <TextBlock Text="{Binding FailedCount, StringFormat=Failed: {0}}" />
                 <TextBlock Text="{Binding CancelledCount, StringFormat=Cancelled: {0}}" />
+                <TextBlock Text="{Binding SkippedCount, StringFormat=Skipped: {0}}" />
                 <TextBlock Text="{Binding UnsupportedCount, StringFormat=Unsupported: {0}}" />
                 <TextBlock Text="{Binding SelectedCount, StringFormat=Selected: {0}}" />
             </StackPanel>

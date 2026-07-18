@@ -55,6 +55,10 @@ public partial class FileItemViewModel : ObservableObject
 
     public double? ReductionPercentage => Job.ReductionPercentage;
 
+    public string? ReplacementResult => Job.Settings.ReplacementPolicy.ReplaceOriginal
+        ? Job.WarningOrError
+        : null;
+
     public void RefreshResultProperties()
     {
         OnPropertyChanged(nameof(AssignedOutputFormat));
@@ -63,5 +67,6 @@ public partial class FileItemViewModel : ObservableObject
         OnPropertyChanged(nameof(OutputPath));
         OnPropertyChanged(nameof(OutputSizeBytes));
         OnPropertyChanged(nameof(ReductionPercentage));
+        OnPropertyChanged(nameof(ReplacementResult));
     }
 }

@@ -73,6 +73,27 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _recursiveFolderScanning;
 
     [ObservableProperty]
+    private bool _replaceOriginals;
+
+    [ObservableProperty]
+    private bool _replaceOnlyIfSmaller = true;
+
+    [ObservableProperty]
+    private double _minimumReductionPercentage;
+
+    [ObservableProperty]
+    private bool _createBackup = true;
+
+    [ObservableProperty]
+    private string _backupFolderName = "Backup";
+
+    [ObservableProperty]
+    private bool _preserveTimestamps = true;
+
+    [ObservableProperty]
+    private bool _allowTransparencyLoss;
+
+    [ObservableProperty]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -81,23 +102,27 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private string _overallStatus = "Ready";
 
-    public int TotalCount => Files.Count;
+    public BatchStatistics Statistics => BatchStatistics.FromJobs(Files.Select(file => file.Job));
 
-    public int ReadyCount => Files.Count(file => file.Status == ConversionStatus.Ready);
+    public int TotalCount => Statistics.Total;
 
-    public int UnsupportedCount => Files.Count(file => !OutputFormatRules.IsSupportedSourceFormat(file.SourceFormat));
+    public int ReadyCount => Statistics.Ready;
+
+    public int UnsupportedCount => Statistics.Unsupported;
 
     public int SelectedCount => Files.Count(file => file.IsSelected);
 
-    public int CompletedCount => Files.Count(file => file.Status == ConversionStatus.Completed);
+    public int CompletedCount => Statistics.Completed;
 
-    public int FailedCount => Files.Count(file => file.Status == ConversionStatus.Failed);
+    public int CompletedWithWarningsCount => Statistics.CompletedWithWarnings;
 
-    public int CancelledCount => Files.Count(file => file.Status == ConversionStatus.Cancelled);
+    public int FailedCount => Statistics.Failed;
 
-    public int SkippedCount => Files.Count(file => file.Status == ConversionStatus.Skipped);
+    public int CancelledCount => Statistics.Cancelled;
 
-    public double OverallProgress => TotalCount == 0 ? 0 : (double)(CompletedCount + FailedCount + CancelledCount + SkippedCount) / TotalCount * 100;
+    public int SkippedCount => Statistics.Skipped;
+
+    public double OverallProgress => Statistics.ProgressPercentage;
 
     public Task InitializeAsync(AppSettings settings, CancellationToken cancellationToken)
     {
@@ -105,6 +130,13 @@ public partial class MainWindowViewModel : ObservableObject
         SelectedOutputFormat = settings.Conversion.DefaultOutputFormat;
         RecursiveFolderScanning = settings.Conversion.RecursiveFolderScanning;
         SelectedPreset = DefaultPresets.GetByName(settings.Conversion.DefaultPreset);
+        ReplaceOriginals = settings.Safety.ReplaceOriginals;
+        ReplaceOnlyIfSmaller = settings.Safety.ReplaceOnlyIfSmaller;
+        MinimumReductionPercentage = settings.Safety.MinimumReductionPercentage;
+        CreateBackup = settings.Safety.CreateBackup;
+        BackupFolderName = settings.Safety.BackupFolderName;
+        PreserveTimestamps = settings.Safety.PreserveTimestamps;
+        AllowTransparencyLoss = settings.Safety.AllowTransparencyLoss;
         cancellationToken.ThrowIfCancellationRequested();
         return Task.CompletedTask;
     }
@@ -193,6 +225,12 @@ public partial class MainWindowViewModel : ObservableObject
             RefreshCommands();
 
             ApplyCurrentSettingsToFiles();
+            ResetExecutionDataForRunnableFiles();
+            if (ReplaceOriginals && !ConfirmReplacementStart())
+            {
+                OverallStatus = "Replacement confirmation cancelled.";
+                return;
+            }
 
             var options = new ParallelOptions
             {
@@ -200,12 +238,17 @@ public partial class MainWindowViewModel : ObservableObject
                 CancellationToken = token
             };
 
-            await Parallel.ForEachAsync(Files.Where(file => OutputFormatRules.IsSupportedSourceFormat(file.SourceFormat)), options, async (file, itemToken) =>
+            var runnableFiles = Files
+                .Where(file => OutputFormatRules.IsSupportedSourceFormat(file.SourceFormat))
+                .ToList();
+
+            await Parallel.ForEachAsync(runnableFiles, options, async (file, itemToken) =>
             {
                 await ConvertFileAsync(file, itemToken);
             });
 
-            OverallStatus = $"Done. Completed {CompletedCount}, failed {FailedCount}, cancelled {CancelledCount}.";
+            RefreshSummary();
+            OverallStatus = CreateDoneSummary();
         }
         catch (OperationCanceledException)
         {
@@ -294,7 +337,8 @@ public partial class MainWindowViewModel : ObservableObject
         {
             OutputMode = SelectedOutputMode,
             OutputFormat = SelectedOutputFormat,
-            PresetName = SelectedPreset?.Name ?? "balanced"
+            PresetName = SelectedPreset?.Name ?? "balanced",
+            ReplacementPolicy = CreateReplacementPolicy()
         };
 
         try
@@ -341,11 +385,13 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void RefreshSummary()
     {
+        OnPropertyChanged(nameof(Statistics));
         OnPropertyChanged(nameof(TotalCount));
         OnPropertyChanged(nameof(ReadyCount));
         OnPropertyChanged(nameof(UnsupportedCount));
         OnPropertyChanged(nameof(SelectedCount));
         OnPropertyChanged(nameof(CompletedCount));
+        OnPropertyChanged(nameof(CompletedWithWarningsCount));
         OnPropertyChanged(nameof(FailedCount));
         OnPropertyChanged(nameof(CancelledCount));
         OnPropertyChanged(nameof(SkippedCount));
@@ -403,12 +449,15 @@ public partial class MainWindowViewModel : ObservableObject
                 }
                 else if (result.Success)
                 {
-                    file.Job.Status = ConversionStatus.Completed;
+                    file.Job.Status = result.Warnings.Count == 0 ? ConversionStatus.Completed : ConversionStatus.CompletedWithWarning;
                     file.Job.DestinationPath = result.OutputPath;
                     file.Job.OutputSizeBytes = result.OutputSizeBytes;
                     file.Job.ReductionPercentage = result.ReductionPercentage;
                     file.Job.OutputWidth = result.OutputWidth;
                     file.Job.OutputHeight = result.OutputHeight;
+                    file.Job.BackupPath = result.BackupPath;
+                    file.Job.ReplacementPerformed = result.ReplacementPerformed;
+                    file.Job.ReplacementDecision = result.ReplacementDecision;
                     file.Job.WarningOrError = result.Warnings.Count == 0 ? null : string.Join("; ", result.Warnings);
                 }
                 else
@@ -457,13 +506,82 @@ public partial class MainWindowViewModel : ObservableObject
                 PresetName = preset.Name,
                 Quality = preset.Quality,
                 MetadataPolicy = preset.MetadataPolicy,
-                Resize = preset.Resize
+                Resize = preset.Resize,
+                ReplacementPolicy = CreateReplacementPolicy()
             };
 
             file.Job.OutputFormat = OutputFormatRules.ResolveOutputFormat(SelectedOutputMode, SelectedOutputFormat, file.SourceFormat);
             file.Job.AssignedPreset = preset.DisplayName;
             file.RefreshResultProperties();
         }
+    }
+
+    private void ResetExecutionDataForRunnableFiles()
+    {
+        foreach (var file in Files)
+        {
+            if (!OutputFormatRules.IsSupportedSourceFormat(file.SourceFormat))
+            {
+                file.Job.Status = ConversionStatus.Unsupported;
+                file.RefreshResultProperties();
+                continue;
+            }
+
+            file.Job.Status = ConversionStatus.Ready;
+            file.Job.DestinationPath = null;
+            file.Job.OutputSizeBytes = null;
+            file.Job.ReductionPercentage = null;
+            file.Job.OutputWidth = null;
+            file.Job.OutputHeight = null;
+            file.Job.WarningOrError = null;
+            file.Job.BackupPath = null;
+            file.Job.ReplacementPerformed = false;
+            file.Job.ReplacementDecision = ReplacementDecision.NotRequested;
+            file.RefreshResultProperties();
+        }
+
+        RefreshSummary();
+    }
+
+    private string CreateDoneSummary()
+    {
+        var statistics = Statistics;
+        var warningText = statistics.CompletedWithWarnings == 0
+            ? string.Empty
+            : $" ({statistics.CompletedWithWarnings} with warnings)";
+
+        return $"Done. Completed {statistics.Completed}{warningText}, skipped {statistics.Skipped}, unsupported {statistics.Unsupported}, failed {statistics.Failed}, cancelled {statistics.Cancelled}.";
+    }
+
+    private ReplacementPolicy CreateReplacementPolicy() => new()
+    {
+        ReplaceOriginal = ReplaceOriginals,
+        ReplaceOnlyIfSmaller = ReplaceOnlyIfSmaller,
+        MinimumReductionPercentage = MinimumReductionPercentage,
+        CreateBackup = CreateBackup,
+        BackupMode = BackupMode.SiblingFolder,
+        BackupFolderName = string.IsNullOrWhiteSpace(BackupFolderName) ? "Backup" : BackupFolderName,
+        PreserveTimestamps = PreserveTimestamps,
+        AllowTransparencyLoss = AllowTransparencyLoss
+    };
+
+    private bool ConfirmReplacementStart()
+    {
+        var message =
+            "You are about to allow Image Converter to replace original files after successful conversion and verification.\n\n" +
+            $"Files: {Files.Count(file => OutputFormatRules.IsSupportedSourceFormat(file.SourceFormat))}\n" +
+            $"Backups: {(CreateBackup ? "Enabled" : "Disabled")}\n" +
+            $"Replace only if smaller: {(ReplaceOnlyIfSmaller ? "Enabled" : "Disabled")}\n" +
+            $"Minimum reduction: {MinimumReductionPercentage:0.##}%\n" +
+            $"Allow transparency loss: {(AllowTransparencyLoss ? "Enabled" : "Disabled")}\n\n" +
+            "Original files will remain unchanged when any safety check fails.";
+
+        if (!CreateBackup)
+        {
+            message += "\n\nWarning: backups are disabled.";
+        }
+
+        return MessageBox.Show(message, "Confirm original replacement", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
     }
 
     private void RefreshCommands()

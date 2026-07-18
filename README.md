@@ -4,7 +4,7 @@ Windows desktop batch image converter built with C#, .NET 10, WPF, MVVM, depende
 
 ## Current Status
 
-This repository implements the project foundation and the first part of Phase 2 standard raster conversion:
+This repository implements the project foundation, Phase 2 standard raster conversion, and Phase 3 safe same-format original replacement:
 
 - layered solution structure across App, Core, Infrastructure, and tests;
 - signature-based source format detection for JPEG, PNG, WebP, and TIFF;
@@ -14,9 +14,13 @@ This repository implements the project foundation and the first part of Phase 2 
 - Maximum Quality, Balanced, and Small File presets;
 - optional maximum-long-edge resizing;
 - safe temporary output, verification, and final move into a `Converted` subfolder;
+- optional original replacement that is disabled by default;
+- replace-only-if-smaller and minimum reduction policy checks;
+- sibling backup folder creation with conflict-safe backup names;
+- explicit confirmation before starting a replacement batch;
 - cancellation and per-file success, warning, failure, output-size, and reduction reporting.
 
-Original source files are never modified, moved, deleted, replaced, or overwritten in this phase.
+Original source files are never modified unless replacement is explicitly enabled, the user confirms the batch, output verification succeeds, policy checks pass, and backup succeeds when enabled.
 
 ## Supported Formats
 
@@ -39,11 +43,19 @@ SourceFolder/
 
 Name conflicts are automatically renamed with `_1`, `_2`, and so on. The application verifies temporary output before moving it to the final destination.
 
+## Safe Replacement
+
+Replacement applies only to same-format/same-extension JPEG, PNG, WebP, and TIFF outputs in this phase. Cross-format replacement is rejected and the converted file remains in `Converted`.
+
+When replacement is enabled, the application still encodes to a unique temporary path first, verifies the output, moves it to the normal `Converted` output path, evaluates the replacement policy, optionally creates a verified backup in a sibling `Backup` folder, then uses `File.Replace` to atomically replace the original on Windows.
+
+If any check fails, the original remains untouched and the valid converted output is retained.
+
 ## Current Limitations
 
 - thumbnail generation is still a placeholder integration point;
 - pause remains unavailable;
-- source-file replacement, deletion, backup workflows, RAW, HEIC, SVG, animated output, target file size, and advanced metadata editing are not implemented;
+- cross-format original replacement, RAW, HEIC, SVG, animated output, target file size, and advanced metadata editing are not implemented;
 - metadata support is limited to libvips encoder keep/remove behavior;
 - TIFF and WebP support depends on codecs included in the native libvips package.
 

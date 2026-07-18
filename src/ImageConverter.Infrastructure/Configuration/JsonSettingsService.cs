@@ -38,7 +38,7 @@ public sealed class JsonSettingsService : ISettingsService
         {
             await using var stream = File.OpenRead(_settingsPath);
             var settings = await JsonSerializer.DeserializeAsync<AppSettings>(stream, SerializerOptions, cancellationToken);
-            return settings ?? AppSettings.Default;
+            return Sanitize(settings);
         }
         catch (JsonException exception)
         {
@@ -57,5 +57,28 @@ public sealed class JsonSettingsService : ISettingsService
         Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
         await using var stream = File.Create(_settingsPath);
         await JsonSerializer.SerializeAsync(stream, settings, SerializerOptions, cancellationToken);
+    }
+
+    private static AppSettings Sanitize(AppSettings? settings)
+    {
+        if (settings is null)
+        {
+            return AppSettings.Default;
+        }
+
+        if (settings.Safety.MinimumReductionPercentage is < 0 or > 100 ||
+            string.IsNullOrWhiteSpace(settings.Safety.BackupFolderName) ||
+            !Enum.IsDefined(settings.Safety.BackupMode))
+        {
+            return new AppSettings
+            {
+                General = settings.General,
+                Conversion = settings.Conversion,
+                Files = settings.Files,
+                Safety = new SafetySettings()
+            };
+        }
+
+        return settings;
     }
 }

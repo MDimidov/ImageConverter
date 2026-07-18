@@ -57,9 +57,10 @@ public sealed class FileImportService : IFileImportService
                     PresetName = preset.Name,
                     Quality = preset.Quality,
                     MetadataPolicy = preset.MetadataPolicy,
-                    Resize = preset.Resize
+                    Resize = preset.Resize,
+                    ReplacementPolicy = settings.ReplacementPolicy
                 },
-                Status = info.IsSupported ? ConversionStatus.Ready : ConversionStatus.Skipped,
+                Status = info.IsSupported ? ConversionStatus.Ready : ConversionStatus.Unsupported,
                 SourceSizeBytes = info.FileSizeBytes,
                 SourceWidth = info.Width,
                 SourceHeight = info.Height,

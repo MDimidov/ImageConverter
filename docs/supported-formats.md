@@ -1,6 +1,6 @@
 # Supported Formats
 
-## Current Phase 2 Scope
+## Current Phase 3 Scope
 
 Supported input extensions:
 
@@ -42,7 +42,9 @@ photo_converted_1.webp
 photo_converted_2.webp
 ```
 
-The final output path is verified not to match the source path. Originals are never modified, moved, deleted, replaced, or overwritten in this phase.
+The final output path is verified not to match the source path. Originals are not modified by the normal conversion workflow.
+
+When the user explicitly enables and confirms original replacement, only same-format/same-extension JPEG, PNG, WebP, and TIFF replacement is considered. The converted output must be verified, policy checks must pass, and backup must succeed when enabled. Cross-format replacement such as PNG to JPEG is rejected in Phase 3 and the converted output remains in `Converted`.
 
 ## Metadata and Codec Limitations
 
@@ -54,4 +56,4 @@ TIFF and WebP availability depends on the native libvips package. Missing decode
 
 ## Out of Scope
 
-The current phase does not support RAW, HEIC, SVG rasterization, GIF or animated output, target file size, source replacement, deletion, backup workflows, cloud services, telemetry, or advanced metadata editor UI.
+The current phase does not support RAW, HEIC, SVG rasterization, GIF or animated output, target file size, cross-format source replacement, backup cleanup, cloud services, telemetry, or advanced metadata editor UI.

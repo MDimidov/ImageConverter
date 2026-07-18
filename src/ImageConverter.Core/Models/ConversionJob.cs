@@ -38,5 +38,13 @@ public sealed class ConversionJob
 
     public bool HasTransparency { get; set; }
 
+    public bool IsAnimated { get; set; }
+
+    public string? BackupPath { get; set; }
+
+    public bool ReplacementPerformed { get; set; }
+
+    public ReplacementDecision ReplacementDecision { get; set; } = ReplacementDecision.NotRequested;
+
     public string? WarningOrError { get; set; }
 }
