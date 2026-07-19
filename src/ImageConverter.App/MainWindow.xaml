@@ -1,12 +1,296 @@
-﻿<Window x:Class="ImageConverter.App.MainWindow"
+<Window x:Class="ImageConverter.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:behaviors="clr-namespace:ImageConverter.App.Behaviors"
+        xmlns:converters="clr-namespace:ImageConverter.App.Converters"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:ImageConverter.App"
         mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        Title="Image Converter"
+        Width="1400"
+        Height="900"
+        MinWidth="1100"
+        MinHeight="700">
+    <Window.Resources>
+        <converters:FileSizeConverter x:Key="FileSizeConverter" />
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+    </Window.Resources>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
+        <WrapPanel Margin="0,0,0,16">
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding AddFilesCommand}" Content="Add Files" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding AddFolderCommand}" Content="Add Folder" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding RemoveSelectedCommand}" Content="Remove Selected" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding ClearListCommand}" Content="Clear List" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding StartCommand}" Content="Start" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding PauseCommand}" Content="Pause" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding CancelCommand}" Content="Cancel" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding ExportHistoryCommand}" Content="Export History" />
+            <Button Margin="0,0,8,8" Padding="16,8" Command="{Binding ClearHistoryCommand}" Content="Clear History" />
+        </WrapPanel>
+
+        <Grid Grid.Row="1" Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="220" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                <TextBlock Margin="0,0,0,6" FontWeight="SemiBold" Text="Output Mode" />
+                <ComboBox ItemsSource="{Binding OutputModes}" SelectedItem="{Binding SelectedOutputMode}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="0,0,16,0">
+                <TextBlock Margin="0,0,0,6" FontWeight="SemiBold" Text="Output Format" />
+                <ComboBox ItemsSource="{Binding OutputFormats}" SelectedItem="{Binding SelectedOutputFormat}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Margin="0,0,0,6" FontWeight="SemiBold" Text="Preset" />
+                <ComboBox DisplayMemberPath="DisplayName" ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" />
+                <WrapPanel Margin="0,4,0,0">
+                    <Button Margin="0,0,4,0" Command="{Binding DuplicatePresetCommand}" Content="Duplicate" />
+                    <Button Margin="0,0,4,0" Command="{Binding DeletePresetCommand}" Content="Delete" />
+                    <Button Margin="0,0,4,0" Command="{Binding ImportPresetCommand}" Content="Import" />
+                    <Button Command="{Binding ExportPresetCommand}" Content="Export" />
+                </WrapPanel>
+            </StackPanel>
+            <CheckBox Grid.Column="3"
+                      VerticalAlignment="Bottom"
+                      Content="Scan folders recursively"
+                      IsChecked="{Binding RecursiveFolderScanning}" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+        <StackPanel>
+        <Expander Margin="0,0,0,16" Header="Advanced optimization">
+            <Border Padding="12" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6">
+                <StackPanel>
+                    <WrapPanel>
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Mode" />
+                        <ComboBox Width="150" Margin="0,0,16,0" ItemsSource="{Binding OptimizationModes}" SelectedItem="{Binding SelectedOptimizationMode}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Target" />
+                        <TextBox Width="80" Margin="0,0,6,0" Text="{Binding TargetSizeValue, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <ComboBox Width="70" Margin="0,0,16,0" ItemsSource="{Binding FileSizeUnits}" SelectedItem="{Binding SelectedFileSizeUnit}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <ComboBox Width="120" Margin="0,0,16,0" ItemsSource="{Binding TargetSizePolicies}" SelectedItem="{Binding SelectedTargetSizePolicy}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Quality" />
+                        <TextBox Width="45" Margin="0,0,4,0" Text="{Binding MinimumOptimizationQuality}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <TextBlock VerticalAlignment="Center" Text="–" />
+                        <TextBox Width="45" Margin="4,0,16,0" Text="{Binding MaximumOptimizationQuality}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <CheckBox Margin="0,0,16,0" Content="Allow dimension reduction" IsChecked="{Binding AllowOptimizationDimensionReduction}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Minimum long edge" />
+                        <TextBox Width="60" Text="{Binding MinimumOptimizationLongEdge}" IsEnabled="{Binding AllowOptimizationDimensionReduction}" />
+                    </WrapPanel>
+                    <TextBlock Margin="0,8,0,0" Text="{Binding TargetSizeSupportText}" />
+                    <TextBlock Margin="0,4,0,0" Text="Dimension reduction and metadata removal are never enabled automatically. Target mode is static-only." />
+                    <WrapPanel Margin="0,10,0,0">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" FontWeight="SemiBold" Text="Transform" />
+                        <ComboBox Width="120" Margin="0,0,8,0" ItemsSource="{Binding RotationModes}" SelectedItem="{Binding SelectedRotation}" />
+                        <ComboBox Width="100" Margin="0,0,8,0" ItemsSource="{Binding FlipModes}" SelectedItem="{Binding SelectedFlip}" />
+                        <CheckBox Margin="0,0,6,0" Content="Crop" IsChecked="{Binding CropEnabled}" />
+                        <TextBox Width="45" Margin="0,0,3,0" ToolTip="Normalized X" Text="{Binding CropX}" />
+                        <TextBox Width="45" Margin="0,0,3,0" ToolTip="Normalized Y" Text="{Binding CropY}" />
+                        <TextBox Width="45" Margin="0,0,3,0" ToolTip="Normalized width" Text="{Binding CropWidth}" />
+                        <TextBox Width="45" Margin="0,0,12,0" ToolTip="Normalized height" Text="{Binding CropHeight}" />
+                        <CheckBox Margin="0,0,6,0" Content="Watermark" IsChecked="{Binding WatermarkEnabled}" />
+                        <ComboBox Width="80" Margin="0,0,6,0" ItemsSource="{Binding WatermarkTypes}" SelectedItem="{Binding SelectedWatermarkType}" />
+                        <TextBox Width="140" Margin="0,0,6,0" ToolTip="Text watermark" Text="{Binding WatermarkText}" />
+                        <TextBox Width="160" Margin="0,0,6,0" ToolTip="PNG watermark path" Text="{Binding WatermarkImagePath}" />
+                        <CheckBox Margin="0,0,6,0" Content="Batch rename" IsChecked="{Binding BatchRenameEnabled}" />
+                        <TextBox Width="170" ToolTip="Rename template" Text="{Binding BatchRenameTemplate}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </Expander>
+
+        <Expander Margin="0,0,0,16" Header="Safety and animation"
+                  IsExpanded="{Binding HasAnimatedFiles, Mode=OneWay}">
+        <Border Padding="12"
+                BorderBrush="#B42318" BorderThickness="1" CornerRadius="6">
+            <StackPanel>
+                <TextBlock Margin="0,4,0,10"
+                           Text="Replacement is off by default. When enabled, originals are replaced only after conversion, verification, policy checks, and optional backup creation succeed." />
+                <WrapPanel>
+                    <CheckBox Margin="0,0,18,8" Content="Replace originals" IsChecked="{Binding ReplaceOriginals}" />
+                    <CheckBox Margin="0,0,18,8" Content="Replace only if smaller" IsChecked="{Binding ReplaceOnlyIfSmaller}" IsEnabled="{Binding ReplaceOriginals}" />
+                    <StackPanel Margin="0,0,18,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Minimum reduction %" />
+                        <TextBox Width="70" Text="{Binding MinimumReductionPercentage, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ReplaceOriginals}" />
+                    </StackPanel>
+                    <CheckBox Margin="0,0,18,8" Content="Create backup" IsChecked="{Binding CreateBackup}" IsEnabled="{Binding ReplaceOriginals}" />
+                    <StackPanel Margin="0,0,18,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Backup folder" />
+                        <TextBox Width="120" Text="{Binding BackupFolderName, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ReplaceOriginals}" />
+                    </StackPanel>
+                    <CheckBox Margin="0,0,18,8" Content="Preserve timestamps" IsChecked="{Binding PreserveTimestamps}" IsEnabled="{Binding ReplaceOriginals}" />
+                    <CheckBox Margin="0,0,18,8" Content="Allow transparency loss" IsChecked="{Binding AllowTransparencyLoss}" IsEnabled="{Binding ReplaceOriginals}" />
+                    <CheckBox Margin="0,0,18,8" Content="Allow animation-loss replacement" IsChecked="{Binding AllowAnimationLoss}" IsEnabled="{Binding ReplaceOriginals}" />
+                </WrapPanel>
+                <WrapPanel Margin="0,8,0,0">
+                    <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" FontWeight="SemiBold" Text="Animation policy" />
+                    <ComboBox Width="160" Margin="0,0,18,0" ItemsSource="{Binding AnimationPolicies}" SelectedItem="{Binding SelectedAnimationPolicy}" />
+                    <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Frame export format" />
+                    <ComboBox Width="120" Margin="0,0,18,0" ItemsSource="{Binding FrameExportFormats}" SelectedItem="{Binding SelectedFrameExportFormat}" />
+                    <TextBlock VerticalAlignment="Center" Text="Animation is never discarded silently. ExportFrames cannot replace the original." />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+        </Expander>
+
+        <Expander Margin="0,0,0,16" Header="SVG rasterization and codec diagnostics"
+                  IsExpanded="{Binding HasSvgFiles, Mode=OneWay}">
+        <Border Padding="12" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <WrapPanel Grid.Row="1" Margin="0,8,0,0">
+                    <StackPanel Margin="0,0,14,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Width" />
+                        <TextBox Width="70" Text="{Binding SvgRasterWidth, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Height" />
+                        <TextBox Width="70" Text="{Binding SvgRasterHeight, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Scale" />
+                        <TextBox Width="60" Text="{Binding SvgScale, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="DPI" />
+                        <TextBox Width="60" Text="{Binding SvgDpi, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <CheckBox Margin="0,0,14,8" Content="Preserve transparency" IsChecked="{Binding SvgPreserveTransparency}" />
+                    <StackPanel Margin="0,0,14,8" Orientation="Horizontal">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Background" />
+                        <TextBox Width="86" Text="{Binding SvgBackgroundColor, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <Button Margin="0,0,14,8" Padding="10,3" Command="{Binding ResetSvgRasterizationCommand}" Content="Reset" />
+                    <TextBlock Margin="0,2,0,8"
+                               VerticalAlignment="Center"
+                               Text="SVG is rasterized into pixels; larger dimensions use more memory. External content and scripts are blocked. SVG cannot replace the original source." />
+                    <TextBlock Margin="0,2,0,8" VerticalAlignment="Center" Text="{Binding CodecDiagnostics}" />
+                </WrapPanel>
+            </Grid>
+        </Border>
+        </Expander>
+
+        <Expander Margin="0,0,0,16" Header="Camera RAW (NEF / CR2)" IsExpanded="True"
+                  Visibility="{Binding HasRawFiles, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Border Padding="12" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6">
+                <StackPanel>
+                    <TextBlock Text="Embedded Preview is fast and camera-rendered; Full Development uses full sensor data. RAW originals are never replaced." TextWrapping="Wrap" />
+                    <WrapPanel Margin="0,8,0,0">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Mode" />
+                        <ComboBox Width="160" Margin="0,0,14,0" ItemsSource="{Binding RawProcessingModes}" SelectedItem="{Binding SelectedRawProcessingMode}" />
+                        <CheckBox Margin="0,0,14,0" Content="Explicit preview fallback" IsChecked="{Binding AllowRawPreviewFallback}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="White balance" />
+                        <ComboBox Width="110" Margin="0,0,14,0" ItemsSource="{Binding RawWhiteBalanceModes}" SelectedItem="{Binding SelectedRawWhiteBalanceMode}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Exposure EV (-3..3)" />
+                        <TextBox Width="65" Margin="0,0,14,0" Text="{Binding RawExposureCompensationEv, UpdateSourceTrigger=PropertyChanged}" />
+                        <CheckBox Margin="0,0,14,0" Content="Auto brightness" IsChecked="{Binding RawAutoBright}" />
+                        <CheckBox Margin="0,0,14,0" Content="Highlight recovery" IsChecked="{Binding RawHighlightRecovery}" />
+                        <CheckBox Margin="0,0,14,0" Content="Basic noise reduction" IsChecked="{Binding RawNoiseReduction}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Demosaic" />
+                        <ComboBox Width="120" ItemsSource="{Binding RawDemosaicQualities}" SelectedItem="{Binding SelectedRawDemosaicQuality}" />
+                    </WrapPanel>
+                    <TextBlock Margin="0,8,0,0" Text="{Binding RawDiagnostics}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Expander>
+
+        <Border
+                Padding="8"
+                BorderBrush="#D0D7DE"
+                BorderThickness="1"
+                CornerRadius="8"
+                behaviors:FileDropBehavior.DropCommand="{Binding HandleDropCommand}">
+            <DataGrid ItemsSource="{Binding Files}"
+                      MinHeight="280"
+                      MaxHeight="480"
+                      AutoGenerateColumns="False"
+                      CanUserAddRows="False"
+                      IsReadOnly="False"
+                      SelectionMode="Extended">
+                <DataGrid.Columns>
+                    <DataGridCheckBoxColumn Binding="{Binding IsSelected, Mode=TwoWay}" Header="Select" Width="70" />
+                    <DataGridTextColumn Binding="{Binding FileName}" Header="File Name" Width="160" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding FullPath}" Header="Full Path" Width="170" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding SourceFormat}" Header="Source Format" Width="110" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding SourceSizeBytes, Converter={StaticResource FileSizeConverter}}" Header="Source Size" Width="110" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding Width}" Header="Width" Width="80" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding Height}" Header="Height" Width="80" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding Camera}" Header="Camera" Width="85" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding PreviewDimensions}" Header="RAW Preview" Width="85" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding RawMode}" Header="RAW Mode" Width="90" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding Animated}" Header="Animated" Width="85" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding FrameCount}" Header="Frames" Width="70" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding DurationMilliseconds}" Header="Duration ms" Width="95" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding AnimationPolicy}" Header="Animation Policy" Width="125" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding AssignedOutputFormat}" Header="Output Format" Width="120" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding AssignedPreset}" Header="Preset" Width="130" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding Status}" Header="Status" Width="100" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding OutputSizeBytes, Converter={StaticResource FileSizeConverter}}" Header="Output Size" Width="110" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding ReductionPercentage, StringFormat={}{0:0.##}%}" Header="Reduction" Width="100" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding OutputPath}" Header="Output Path" Width="240" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding WarningOrError}" Header="Warning / Error" Width="320" MinWidth="220" IsReadOnly="True">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                <Setter Property="ToolTip" Value="{Binding WarningOrError}" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTemplateColumn Header="Folder" Width="90">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Padding="8,2"
+                                        Command="{Binding DataContext.OpenOutputFolderCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                        CommandParameter="{Binding}"
+                                        Content="Open" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Compare" Width="90">
+                        <DataGridTemplateColumn.CellTemplate><DataTemplate><Button Padding="8,2" Command="{Binding DataContext.CompareCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" Content="Compare" /></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+        </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock FontWeight="SemiBold" Text="Overall Progress" />
+                <ProgressBar Height="18" Margin="0,8,0,8" Maximum="100"
+                             Foreground="{Binding OverallProgressColor}"
+                             Value="{Binding OverallProgress, Mode=OneWay}" />
+                <TextBlock Text="{Binding OverallStatus}" />
+                <TextBlock Margin="0,3,0,0" FontWeight="SemiBold" Text="{Binding SuccessfulOutputSizeText}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="24,0,0,0">
+                <TextBlock Text="{Binding TotalCount, StringFormat=Total: {0}}" />
+                <TextBlock Text="{Binding ReadyCount, StringFormat=Ready: {0}}" />
+                <TextBlock Text="{Binding CompletedCount, StringFormat=Completed: {0}}" />
+                <TextBlock Text="{Binding CompletedWithWarningsCount, StringFormat=With warnings: {0}}" />
+                <TextBlock Text="{Binding FailedCount, StringFormat=Failed: {0}}" />
+                <TextBlock Text="{Binding CancelledCount, StringFormat=Cancelled: {0}}" />
+                <TextBlock Text="{Binding SkippedCount, StringFormat=Skipped: {0}}" />
+                <TextBlock Text="{Binding UnsupportedCount, StringFormat=Unsupported: {0}}" />
+                <TextBlock Text="{Binding SelectedCount, StringFormat=Selected: {0}}" />
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

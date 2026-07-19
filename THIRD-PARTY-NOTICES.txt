@@ -1,0 +1,10 @@
+Image Converter includes third-party components distributed under their respective licenses:
+
+- .NET and Microsoft.Extensions / Microsoft.Data.Sqlite (MIT)
+- NetVips and libvips (MIT / LGPL dependencies as packaged)
+- Magick.NET, ImageMagick and libheif (Apache-2.0 / ImageMagick / LGPL as applicable)
+- LibRaw command-line runtime (LGPL 2.1 / CDDL dual license; notices are included beside the binaries)
+- Serilog (Apache-2.0)
+- CommunityToolkit.Mvvm (MIT)
+
+See package metadata and the application-local native license files for complete terms.
