@@ -21,6 +21,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IProcessingQueueManager _queueManager;
     private readonly IImageConversionService _imageConversionService;
     private readonly IImageCodecCapabilityService _codecCapabilityService;
+    private readonly IRawCapabilityService _rawCapabilityService;
     private readonly ILogger<MainWindowViewModel> _logger;
     private CancellationTokenSource? _scanCancellationTokenSource;
     private CancellationTokenSource? _conversionCancellationTokenSource;
@@ -31,6 +32,7 @@ public partial class MainWindowViewModel : ObservableObject
         IProcessingQueueManager queueManager,
         IImageConversionService imageConversionService,
         IImageCodecCapabilityService codecCapabilityService,
+        IRawCapabilityService rawCapabilityService,
         ILogger<MainWindowViewModel> logger)
     {
         _fileDialogService = fileDialogService;
@@ -38,6 +40,7 @@ public partial class MainWindowViewModel : ObservableObject
         _queueManager = queueManager;
         _imageConversionService = imageConversionService;
         _codecCapabilityService = codecCapabilityService;
+        _rawCapabilityService = rawCapabilityService;
         _logger = logger;
 
         Presets = new ObservableCollection<ConversionPreset>(DefaultPresets.All);
@@ -56,6 +59,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         CodecDiagnostics = CreateCodecDiagnostics(capabilities);
+        RawDiagnostics = CreateRawDiagnostics(_rawCapabilityService.GetCapabilities());
         OutputModes = new ObservableCollection<OutputMode>(
         [
             OutputMode.OneFormatForAll,
@@ -77,6 +81,25 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<AnimationPolicy> AnimationPolicies { get; }
 
     public ObservableCollection<ImageFormat> FrameExportFormats { get; }
+
+    public ObservableCollection<RawProcessingMode> RawProcessingModes { get; } = new(Enum.GetValues<RawProcessingMode>());
+    public ObservableCollection<RawWhiteBalanceMode> RawWhiteBalanceModes { get; } = new(Enum.GetValues<RawWhiteBalanceMode>());
+    public ObservableCollection<RawDemosaicQuality> RawDemosaicQualities { get; } = new(Enum.GetValues<RawDemosaicQuality>());
+
+    [ObservableProperty] private RawProcessingMode _selectedRawProcessingMode = RawProcessingMode.EmbeddedPreview;
+    [ObservableProperty] private bool _allowRawPreviewFallback;
+    [ObservableProperty] private RawWhiteBalanceMode _selectedRawWhiteBalanceMode = RawWhiteBalanceMode.Camera;
+    [ObservableProperty] private double _rawExposureCompensationEv;
+    [ObservableProperty] private bool _rawAutoBright = true;
+    [ObservableProperty] private bool _rawHighlightRecovery = true;
+    [ObservableProperty] private bool _rawNoiseReduction;
+    [ObservableProperty] private RawDemosaicQuality _selectedRawDemosaicQuality = RawDemosaicQuality.Balanced;
+    [ObservableProperty] private string _rawDiagnostics = string.Empty;
+    public bool HasRawFiles => Files.Any(file => OutputFormatRules.IsRaw(file.SourceFormat));
+
+    public bool HasSvgFiles => Files.Any(file => file.SourceFormat == ImageFormat.Svg);
+
+    public bool HasAnimatedFiles => Files.Any(file => file.Job.IsAnimated || file.SourceFormat is ImageFormat.Gif or ImageFormat.WebP);
 
     [ObservableProperty] private AnimationPolicy _selectedAnimationPolicy = AnimationPolicy.Reject;
 
@@ -200,6 +223,14 @@ public partial class MainWindowViewModel : ObservableObject
         SvgDpi = double.IsFinite(settings.Svg.DefaultDpi) && settings.Svg.DefaultDpi > 0 ? settings.Svg.DefaultDpi : 96.0;
         SvgPreserveTransparency = settings.Svg.PreserveTransparency;
         SvgBackgroundColor = string.IsNullOrWhiteSpace(settings.Svg.BackgroundColor) ? "#FFFFFF" : settings.Svg.BackgroundColor;
+        SelectedRawProcessingMode = settings.Raw.DefaultMode;
+        AllowRawPreviewFallback = settings.Raw.AllowPreviewFallback;
+        SelectedRawWhiteBalanceMode = settings.Raw.WhiteBalanceMode;
+        RawExposureCompensationEv = settings.Raw.ExposureCompensationEv;
+        RawAutoBright = settings.Raw.AutoBright;
+        RawHighlightRecovery = settings.Raw.HighlightRecovery;
+        RawNoiseReduction = settings.Raw.NoiseReduction;
+        SelectedRawDemosaicQuality = settings.Raw.DemosaicQuality;
         cancellationToken.ThrowIfCancellationRequested();
         return Task.CompletedTask;
     }
@@ -419,6 +450,7 @@ public partial class MainWindowViewModel : ObservableObject
             ReplacementPolicy = CreateReplacementPolicy()
             ,AnimationPolicy = SelectedAnimationPolicy
             ,FrameExportFormat = SelectedFrameExportFormat
+            ,RawDevelopment = CreateRawDevelopmentSettings()
         };
 
         try
@@ -477,6 +509,9 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(SkippedCount));
         OnPropertyChanged(nameof(OverallProgress));
         OnPropertyChanged(nameof(OverallProgressColor));
+        OnPropertyChanged(nameof(HasRawFiles));
+        OnPropertyChanged(nameof(HasSvgFiles));
+        OnPropertyChanged(nameof(HasAnimatedFiles));
         RefreshCommands();
     }
 
@@ -601,6 +636,7 @@ public partial class MainWindowViewModel : ObservableObject
                 ReplacementPolicy = CreateReplacementPolicy()
                 ,AnimationPolicy = SelectedAnimationPolicy
                 ,FrameExportFormat = SelectedFrameExportFormat
+                ,RawDevelopment = CreateRawDevelopmentSettings()
             };
 
             file.Job.OutputFormat = OutputFormatRules.ResolveOutputFormat(
@@ -685,6 +721,19 @@ public partial class MainWindowViewModel : ObservableObject
         BackgroundColor = string.IsNullOrWhiteSpace(SvgBackgroundColor) ? "#FFFFFF" : SvgBackgroundColor
     };
 
+    private RawDevelopmentSettings CreateRawDevelopmentSettings() => new RawDevelopmentSettings
+    {
+        Mode = SelectedRawProcessingMode,
+        AllowPreviewFallback = AllowRawPreviewFallback,
+        WhiteBalanceMode = SelectedRawWhiteBalanceMode,
+        ExposureCompensationEv = RawExposureCompensationEv,
+        AutoBright = RawAutoBright,
+        HighlightRecovery = RawHighlightRecovery,
+        NoiseReduction = RawNoiseReduction,
+        DemosaicQuality = SelectedRawDemosaicQuality,
+        OutputColorSpace = "sRGB"
+    }.Sanitize();
+
     private bool ConfirmReplacementStart()
     {
         var message =
@@ -737,6 +786,13 @@ public partial class MainWindowViewModel : ObservableObject
 
     private static string CreateCodecDiagnostics(ImageCodecCapabilities capabilities) =>
         $"libvips: {capabilities.LibVipsVersion} | HEIC decode: {Availability(capabilities.CanDecodeHeic)} | HEIC encode: {Availability(capabilities.CanEncodeHeic)} | SVG rasterization: {Availability(capabilities.CanRasterizeSvg)}";
+
+    private static string CreateRawDiagnostics(RawCapabilities capabilities)
+    {
+        var nef = capabilities.For(ImageFormat.Nef);
+        var cr2 = capabilities.For(ImageFormat.Cr2);
+        return $"RAW: {capabilities.BackendName} {capabilities.BackendVersion} | NEF inspect/preview/develop: {nef.Inspection}/{nef.PreviewExtraction}/{nef.FullDevelopment} | CR2 inspect/preview/develop: {cr2.Inspection}/{cr2.PreviewExtraction}/{cr2.FullDevelopment} | {capabilities.BackendPath ?? capabilities.FailureReason}";
+    }
 
     private static string Availability(bool available) => available ? "Available" : "Unavailable";
 

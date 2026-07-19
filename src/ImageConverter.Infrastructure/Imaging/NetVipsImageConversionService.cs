@@ -24,6 +24,8 @@ public sealed class NetVipsImageConversionService : IImageConversionService
     private readonly ReplacementPolicyEvaluator _replacementPolicyEvaluator = new();
     private readonly SecureSvgInspector _svgInspector = new();
     private readonly MagickHeicDecoder _heicDecoder = new();
+    private readonly IRawImageProcessor? _rawProcessor;
+    private readonly IRawCapabilityService? _rawCapabilities;
 
     public NetVipsImageConversionService(
         IFileFormatDetector fileFormatDetector,
@@ -45,11 +47,24 @@ public sealed class NetVipsImageConversionService : IImageConversionService
         IImageCodecCapabilityService codecCapabilityService,
         ISafeFileReplacementService? safeFileReplacementService,
         ILogger<NetVipsImageConversionService> logger)
+        : this(fileFormatDetector, codecCapabilityService, safeFileReplacementService, null, null, logger)
+    {
+    }
+
+    public NetVipsImageConversionService(
+        IFileFormatDetector fileFormatDetector,
+        IImageCodecCapabilityService codecCapabilityService,
+        ISafeFileReplacementService? safeFileReplacementService,
+        IRawImageProcessor? rawProcessor,
+        IRawCapabilityService? rawCapabilities,
+        ILogger<NetVipsImageConversionService> logger)
     {
         _fileFormatDetector = fileFormatDetector;
         _codecCapabilityService = codecCapabilityService;
         _safeFileReplacementService = safeFileReplacementService;
         _logger = logger;
+        _rawProcessor = rawProcessor;
+        _rawCapabilities = rawCapabilities;
         NetVips.Cache.MaxFiles = 0;
         NetVips.Cache.Max = 0;
     }
@@ -61,6 +76,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
     {
         var stopwatch = Stopwatch.StartNew();
         string? tempPath = null;
+        string? rawRasterPath = null;
 
         try
         {
@@ -79,7 +95,8 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 return Fail("unsupported_format", "Unsupported source format.");
             }
 
-            if (!_codecCapabilityService.CanDecode(detected.Format))
+            var isRaw = OutputFormatRules.IsRaw(detected.Format);
+            if (!isRaw && !_codecCapabilityService.CanDecode(detected.Format))
             {
                 return detected.Format switch
                 {
@@ -110,7 +127,26 @@ public sealed class NetVipsImageConversionService : IImageConversionService
             ImageDimensions sourceDimensions;
             ImageDimensions expectedDimensions;
             var svgWarnings = new List<string>();
-            if (detected.Format == ImageFormat.Svg)
+            var rawWarnings = new List<string>();
+            if (isRaw)
+            {
+                if (_rawProcessor is null || _rawCapabilities?.CanInspect(detected.Format) != true)
+                    return Fail("raw_backend_unavailable", _rawCapabilities?.GetCapabilities().FailureReason ?? "RAW backend is unavailable.");
+                rawRasterPath = Path.Combine(Path.GetTempPath(), "ImageConverter", "Raw", Guid.NewGuid().ToString("N") + (job.Settings.RawDevelopment.Mode == RawProcessingMode.EmbeddedPreview ? ".jpg" : ".tif"));
+                Directory.CreateDirectory(Path.GetDirectoryName(rawRasterPath)!);
+                var rawResult = await _rawProcessor.ProcessAsync(job.SourcePath, rawRasterPath, job.Settings.RawDevelopment, job.Settings.RawLimits, progress, cancellationToken);
+                if (!rawResult.Success) return Fail($"raw_{rawResult.FailureCode.ToString().ToLowerInvariant()}", rawResult.ErrorMessage ?? "RAW processing failed.");
+                using (var rawHeader = Image.NewFromFile(rawRasterPath, access: Enums.Access.Sequential))
+                using (var orientedRawHeader = rawHeader.Autorot())
+                {
+                    sourceDimensions = new ImageDimensions(orientedRawHeader.Width, orientedRawHeader.Height);
+                }
+                expectedDimensions = ResizeCalculator.Calculate(sourceDimensions, job.Settings.Resize);
+                rawWarnings.AddRange(rawResult.Warnings);
+                if (job.RawInfo?.FullWidth is > 0 && job.RawInfo.FullHeight is > 0 && rawResult.ActualMode == RawProcessingMode.EmbeddedPreview && (sourceDimensions.Width < job.RawInfo.FullWidth || sourceDimensions.Height < job.RawInfo.FullHeight))
+                    rawWarnings.Add($"Embedded preview dimensions {sourceDimensions.Width} x {sourceDimensions.Height} are lower than full RAW dimensions {job.RawInfo.FullWidth} x {job.RawInfo.FullHeight}.");
+            }
+            else if (detected.Format == ImageFormat.Svg)
             {
                 var svgDimensions = _svgInspector.Inspect(job.SourcePath, SvgSecurityPolicy.SafeDefault, cancellationToken);
                 var resolvedSvgDimensions = Core.Conversion.SvgDimensionResolver.Resolve(svgDimensions, job.Settings.SvgRasterization, SvgSecurityPolicy.SafeDefault);
@@ -130,7 +166,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 expectedDimensions = ResizeCalculator.Calculate(sourceDimensions, job.Settings.Resize);
             }
 
-            var warnings = new List<string>(svgWarnings);
+            var warnings = new List<string>(svgWarnings.Concat(rawWarnings));
             var hasAlpha = false;
             var animation = detected.Format is ImageFormat.Gif or ImageFormat.WebP
                 ? await InspectAnimationAsync(job.SourcePath, cancellationToken)
@@ -163,7 +199,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
             Directory.CreateDirectory(Path.GetDirectoryName(tempPath)!);
 
             Report(progress, ConversionStatus.Decoding, "Decoding image.");
-            using (var loaded = await Task.Run(() => LoadSource(job.SourcePath, detected.Format, sourceDimensions, animation.IsAnimated), cancellationToken))
+            using (var loaded = await Task.Run(() => isRaw ? Image.NewFromFile(rawRasterPath!, access: Enums.Access.Random) : LoadSource(job.SourcePath, detected.Format, sourceDimensions, animation.IsAnimated), cancellationToken))
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -236,6 +272,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                         SourceSizeBytes = sourceInfo.Length,
                         OutputSizeBytes = outputInfo.Length,
                         OutputVerified = true,
+                        IsRawSource = isRaw,
                         IsAnimatedSource = animation.IsAnimated,
                         WouldLoseAnimation = animationDecision.AnimationLost,
                         AnimationPreserved = animationDecision.AnimationPreserved,
@@ -383,6 +420,11 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 {
                     _logger.LogWarning(exception, "Failed to delete temporary conversion output {TempPath}.", tempPath);
                 }
+            }
+            if (rawRasterPath is not null && File.Exists(rawRasterPath))
+            {
+                try { File.Delete(rawRasterPath); }
+                catch (Exception exception) { _logger.LogWarning(exception, "Failed to delete RAW intermediate {RawRasterPath}.", rawRasterPath); }
             }
         }
     }

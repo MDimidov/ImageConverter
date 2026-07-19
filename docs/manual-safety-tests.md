@@ -19,3 +19,4 @@ Run these checks with disposable files only.
 - Malformed settings JSON recovers to safe defaults with replacement disabled.
 - SVG source conversion keeps the original SVG untouched even when replacement is enabled.
 - HEIC replacement is attempted only for HEIC-to-HEIC when decode and encode are available; HEIF replacement is rejected.
+- With global replacement enabled and mixed input, NEF/CR2 must convert to `Converted` without backup or replacement; verify each RAW SHA-256 is unchanged.

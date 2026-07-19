@@ -31,7 +31,7 @@ public sealed class ReplacementPolicyEvaluator
             return Reject(ReplacementDecision.RejectedUnsafePath, ReplacementFailureCode.UnsafePath);
         }
 
-        if (context.IsRawSource)
+        if (context.IsRawSource || OutputFormatRules.IsRaw(context.SourceFormat))
         {
             return Reject(ReplacementDecision.RejectedRawSource, ReplacementFailureCode.RawSourceRejected);
         }

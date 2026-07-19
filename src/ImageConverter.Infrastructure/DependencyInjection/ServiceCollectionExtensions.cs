@@ -13,6 +13,10 @@ public static class ServiceCollectionExtensions
     {
         services.AddSingleton<IFileFormatDetector, FileSignatureFormatDetector>();
         services.AddSingleton<IImageCodecCapabilityService, NetVipsImageCodecCapabilityService>();
+        services.AddSingleton<LibRawBackend>();
+        services.AddSingleton<IRawCapabilityService>(p => p.GetRequiredService<LibRawBackend>());
+        services.AddSingleton<IRawImageInspector>(p => p.GetRequiredService<LibRawBackend>());
+        services.AddSingleton<IRawImageProcessor>(p => p.GetRequiredService<LibRawBackend>());
         services.AddSingleton<IImageInspector, NetVipsImageInspector>();
         services.AddSingleton<IThumbnailService, PlaceholderThumbnailService>();
         services.AddSingleton<ISettingsService, JsonSettingsService>();

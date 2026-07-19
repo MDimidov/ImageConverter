@@ -16,6 +16,11 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\rainbow-451x461.heic" />
+    <Content Include="Assets\LibRaw\win-x64\**\*">
+      <Link>runtimes\win-x64\native\libraw\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
 
   <PropertyGroup>

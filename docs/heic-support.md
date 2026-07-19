@@ -4,6 +4,8 @@ Phase 5 does not implement animated HEIC/HEIF. HEIC may be used only as a static
 
 HEIC and HEIF are detected from ISO BMFF `ftyp` brands, not only from file extensions. Recognized brands include `heic`, `heix`, `hevc`, `hevx`, `heim`, `heis`, `mif1`, and `msf1`; generic MP4/BMFF files are rejected.
 
+RAW-derived rasters may target HEIC only when the independent HEIC encoder probe succeeds; RAW capability never implies HEIC encode capability.
+
 Runtime support is capability-driven:
 
 - HEIC/HEIF input requires decode capability.

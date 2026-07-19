@@ -40,6 +40,10 @@ public sealed class ConversionJob
 
     public bool IsAnimated { get; set; }
 
+    public bool IsRaw { get; set; }
+
+    public RawImageInfo? RawInfo { get; set; }
+
     public int FrameCount { get; set; } = 1;
 
     public IReadOnlyList<int> FrameDelaysMilliseconds { get; set; } = [];

@@ -22,5 +22,11 @@ public enum ConversionStatus
     Failed = 17,
     Cancelled = 18,
     Paused = 19,
-    Running = 20
+    Running = 20,
+    InspectingRaw = 21,
+    ExtractingPreview = 22,
+    DevelopingRaw = 23,
+    Demosaicing = 24,
+    ApplyingWhiteBalance = 25,
+    ConvertingColorSpace = 26
 }

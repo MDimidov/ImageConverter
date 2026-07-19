@@ -10,5 +10,7 @@ public enum ImageFormat
     Gif = 5,
     Heic = 6,
     Heif = 7,
-    Svg = 8
+    Svg = 8,
+    Nef = 9,
+    Cr2 = 10
 }

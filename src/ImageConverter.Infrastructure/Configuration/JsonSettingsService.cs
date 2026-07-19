@@ -122,6 +122,20 @@ public sealed class JsonSettingsService : ISettingsService
                 DefaultFrameExportFormat = settings.Animation.DefaultFrameExportFormat is ImageFormat.Png or ImageFormat.Jpeg or ImageFormat.WebP or ImageFormat.Tiff or ImageFormat.Heic ? settings.Animation.DefaultFrameExportFormat : ImageFormat.Png,
                 MaximumFrameCount = settings.Animation.MaximumFrameCount is > 0 and <= 100000 ? settings.Animation.MaximumFrameCount : 1000,
                 MaximumTotalFramePixels = settings.Animation.MaximumTotalFramePixels is > 0 and <= 50000000000 ? settings.Animation.MaximumTotalFramePixels : 500000000
+            },
+            Raw = new RawSettings
+            {
+                DefaultMode = Enum.IsDefined(settings.Raw.DefaultMode) ? settings.Raw.DefaultMode : RawProcessingMode.EmbeddedPreview,
+                AllowPreviewFallback = settings.Raw.AllowPreviewFallback,
+                WhiteBalanceMode = Enum.IsDefined(settings.Raw.WhiteBalanceMode) ? settings.Raw.WhiteBalanceMode : RawWhiteBalanceMode.Camera,
+                ExposureCompensationEv = double.IsFinite(settings.Raw.ExposureCompensationEv) ? Math.Clamp(settings.Raw.ExposureCompensationEv, -3, 3) : 0,
+                AutoBright = settings.Raw.AutoBright, HighlightRecovery = settings.Raw.HighlightRecovery, NoiseReduction = settings.Raw.NoiseReduction,
+                DemosaicQuality = Enum.IsDefined(settings.Raw.DemosaicQuality) ? settings.Raw.DemosaicQuality : RawDemosaicQuality.Balanced,
+                OutputColorSpace = "sRGB",
+                MaximumInputBytes = settings.Raw.ToLimits().MaximumInputBytes, MaximumWidth = settings.Raw.ToLimits().MaximumWidth,
+                MaximumHeight = settings.Raw.ToLimits().MaximumHeight, MaximumMegapixels = settings.Raw.ToLimits().MaximumMegapixels,
+                MaximumConcurrentFullDevelopmentJobs = settings.Raw.ToLimits().MaximumConcurrentFullDevelopmentJobs,
+                ExternalProcessTimeoutSeconds = settings.Raw.ToLimits().ExternalProcessTimeoutSeconds
             }
         };
     }

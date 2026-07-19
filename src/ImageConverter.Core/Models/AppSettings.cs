@@ -16,7 +16,43 @@ public sealed class AppSettings
 
     public AnimationSettings Animation { get; init; } = new();
 
+    public RawSettings Raw { get; init; } = new();
+
     public static AppSettings Default => new();
+}
+
+public sealed class RawSettings
+{
+    public RawProcessingMode DefaultMode { get; init; } = RawProcessingMode.EmbeddedPreview;
+    public bool AllowPreviewFallback { get; init; }
+    public RawWhiteBalanceMode WhiteBalanceMode { get; init; } = RawWhiteBalanceMode.Camera;
+    public double ExposureCompensationEv { get; init; }
+    public bool AutoBright { get; init; } = true;
+    public bool HighlightRecovery { get; init; } = true;
+    public bool NoiseReduction { get; init; }
+    public RawDemosaicQuality DemosaicQuality { get; init; } = RawDemosaicQuality.Balanced;
+    public string OutputColorSpace { get; init; } = "sRGB";
+    public long MaximumInputBytes { get; init; } = 1_073_741_824;
+    public int MaximumWidth { get; init; } = 30_000;
+    public int MaximumHeight { get; init; } = 30_000;
+    public double MaximumMegapixels { get; init; } = 200;
+    public int MaximumConcurrentFullDevelopmentJobs { get; init; } = 1;
+    public int ExternalProcessTimeoutSeconds { get; init; } = 180;
+
+    public RawDevelopmentSettings ToDevelopmentSettings() => new RawDevelopmentSettings
+    {
+        Mode = DefaultMode, AllowPreviewFallback = AllowPreviewFallback, WhiteBalanceMode = WhiteBalanceMode,
+        ExposureCompensationEv = ExposureCompensationEv, AutoBright = AutoBright,
+        HighlightRecovery = HighlightRecovery, NoiseReduction = NoiseReduction,
+        DemosaicQuality = DemosaicQuality, OutputColorSpace = OutputColorSpace
+    }.Sanitize();
+
+    public RawLimits ToLimits() => new RawLimits
+    {
+        MaximumInputBytes = MaximumInputBytes, MaximumWidth = MaximumWidth, MaximumHeight = MaximumHeight,
+        MaximumMegapixels = MaximumMegapixels, MaximumConcurrentFullDevelopmentJobs = MaximumConcurrentFullDevelopmentJobs,
+        ExternalProcessTimeoutSeconds = ExternalProcessTimeoutSeconds
+    }.Sanitize();
 }
 
 public sealed class AnimationSettings

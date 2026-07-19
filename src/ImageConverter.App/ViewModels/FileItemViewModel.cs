@@ -28,6 +28,12 @@ public partial class FileItemViewModel : ObservableObject
 
     public int? Height => Job.SourceHeight;
 
+    public string RawMode => Job.IsRaw ? Job.Settings.RawDevelopment.Mode.ToString() : string.Empty;
+
+    public string? Camera => Job.RawInfo is null ? null : string.Join(' ', new[] { Job.RawInfo.CameraMake, Job.RawInfo.CameraModel }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    public string? PreviewDimensions => Job.RawInfo?.PreviewWidth is > 0 && Job.RawInfo.PreviewHeight is > 0 ? $"{Job.RawInfo.PreviewWidth} x {Job.RawInfo.PreviewHeight}" : null;
+
     public string Animated => Job.IsAnimated ? "Yes" : "No";
 
     public int FrameCount => Job.FrameCount;

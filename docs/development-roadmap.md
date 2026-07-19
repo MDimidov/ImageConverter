@@ -46,11 +46,13 @@
 - runtime-probed animated GIF/WebP capabilities and frame-count verification;
 - bounded, cancellable frame export and strict animation-loss replacement safety.
 
+## Completed: Phase 6 - Camera RAW
+
+- Nikon NEF and Canon CR2 input-only content detection;
+- packaged LibRaw 0.22.2 inspection, preview extraction, and automatic full development;
+- explicit fallback, conservative limits, cancellation, diagnostics, and one-job full-development concurrency;
+- unconditional Core and Infrastructure RAW replacement rejection.
+
 ## Recommended Next Task
 
-Continue Phase 4 hardening:
-
-- real thumbnail generation and caching;
-- richer UI validation and manual QA for HEIC codec variants and SVG edge cases;
-- optional dedicated queue coordinator with pause/resume if needed;
-- complete manual HEIC/SVG safety testing on real iPhone HEIC files and hostile SVG samples.
+Harden Phase 6 with the documented licensed real-camera matrix and clean-machine manual checklist. Do not begin Phase 7 until that evidence is complete.

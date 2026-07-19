@@ -1,12 +1,12 @@
 # Image Converter
 
-Phase 5 adds content-based static/animated GIF and WebP inspection, explicit KeepAnimation, FirstFrameOnly, ExportFrames, and Reject policies, runtime capability probing, frame-count verification, bounded frame export, and strict source-replacement protection. See [Animated images](docs/animated-images.md).
+Phase 6 adds Nikon NEF and Canon CR2 input, embedded-preview and full-sensor development through packaged LibRaw 0.22.2, explicit fallback, runtime diagnostics, bounded processing, and unconditional RAW source protection. See [Camera RAW support](docs/raw-support.md).
 
 Windows desktop batch image converter built with C#, .NET 10, WPF, MVVM, dependency injection, Serilog, xUnit, and NetVips.
 
 ## Current Status
 
-This repository implements the project foundation, Phase 2 standard raster conversion, Phase 3 safe same-format original replacement, and Phase 4 HEIC/SVG support:
+This repository implements Phases 1 through 6, including standard raster conversion, safe replacement, HEIC/SVG, animation, and NEF/CR2 RAW support:
 
 - layered solution structure across App, Core, Infrastructure, and tests;
 - signature-based source format detection for JPEG, PNG, WebP, and TIFF;
@@ -27,12 +27,13 @@ This repository implements the project foundation, Phase 2 standard raster conve
 - HEIC output only when runtime probing confirms a packaged encoder (the current distributable has no HEVC encoder, so HEIC output is hidden);
 - secure SVG validation before rasterization, with scripts, DTD/entities, event handlers, and external HTTP/HTTPS/file resources blocked;
 - configurable SVG rasterization width, height, scale, DPI, transparency, and background color.
+- application-local LibRaw 0.22.2 NEF/CR2 inspection, embedded-preview extraction, and full development.
 
 Original source files are never modified unless replacement is explicitly enabled, the user confirms the batch, output verification succeeds, policy checks pass, and backup succeeds when enabled.
 
 ## Supported Formats
 
-Input: `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`, `.tiff`, `.heic`, `.heif`, `.svg`.
+Input: `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`, `.tiff`, `.heic`, `.heif`, `.svg`, `.nef`, `.cr2`.
 
 Output: JPEG, PNG, WebP, TIFF, and HEIC only when runtime encoder probing succeeds. SVG is input-only.
 
@@ -63,7 +64,7 @@ If any check fails, the original remains untouched and the valid converted outpu
 
 - thumbnail generation is still a placeholder integration point;
 - pause remains unavailable;
-- cross-format original replacement, RAW, animated output, target file size, and advanced metadata editing are not implemented;
+- cross-format original replacement, RAW output, target file size, and advanced metadata editing are not implemented;
 - HEIC/HEIF decode is packaged through `Magick.NET-Q8-AnyCPU` 14.15.0; HEIC encode is unavailable because that legally distributable runtime does not include an HEVC encoder;
 - SVG metadata is not carried into raster outputs, and SVG originals are never replaced;
 - metadata support is limited to libvips encoder keep/remove behavior;

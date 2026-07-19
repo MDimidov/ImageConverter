@@ -22,5 +22,7 @@ public sealed class BasicImageInfo
 
     public bool HasTransparency { get; init; }
 
+    public RawImageInfo? RawInfo { get; init; }
+
     public string? WarningOrError { get; init; }
 }

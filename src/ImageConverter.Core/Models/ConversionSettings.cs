@@ -25,4 +25,8 @@ public sealed class ConversionSettings
     public ImageFormat FrameExportFormat { get; set; } = ImageFormat.Jpeg;
 
     public AnimationLimits AnimationLimits { get; set; } = new();
+
+    public RawDevelopmentSettings RawDevelopment { get; set; } = new();
+
+    public RawLimits RawLimits { get; set; } = new();
 }

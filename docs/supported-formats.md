@@ -1,6 +1,6 @@
 # Supported Formats
 
-## Current Phase 5 Scope
+## Current Phase 6 Scope
 
 Supported input extensions:
 
@@ -14,6 +14,8 @@ Supported input extensions:
 - `.heic`
 - `.heif`
 - `.svg`
+- `.nef`
+- `.cr2`
 
 Supported output formats:
 
@@ -66,6 +68,8 @@ The Add Files picker advertises exactly `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`
 
 SVG files are rasterized into pixels. Scripts, DTD/entities, event handlers, external images, external stylesheets/fonts, remote URLs, and `file://` references are blocked before rasterization. SVG metadata is not copied into output files.
 
+NEF and CR2 are input-only and require a normal raster output. See `raw-support.md`.
+
 ## Out of Scope
 
-The current phase does not support RAW, animated HEIC/AVIF, AVIF, target file size, SVG output, raster-to-vector conversion, cross-format source replacement, backup cleanup, cloud services, telemetry, or advanced metadata editor UI.
+The current phase does not support RAW output, RAW formats other than NEF/CR2, animated HEIC/AVIF, AVIF, target file size, SVG output, raster-to-vector conversion, cross-format source replacement, backup cleanup, cloud services, telemetry, or advanced metadata editor UI.

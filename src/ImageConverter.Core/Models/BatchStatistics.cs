@@ -73,5 +73,11 @@ public sealed record BatchStatistics(
             or ConversionStatus.EvaluatingReplacement
             or ConversionStatus.CreatingBackup
             or ConversionStatus.Replacing
+            or ConversionStatus.InspectingRaw
+            or ConversionStatus.ExtractingPreview
+            or ConversionStatus.DevelopingRaw
+            or ConversionStatus.Demosaicing
+            or ConversionStatus.ApplyingWhiteBalance
+            or ConversionStatus.ConvertingColorSpace
             or ConversionStatus.Running;
 }

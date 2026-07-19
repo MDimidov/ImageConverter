@@ -13,9 +13,11 @@
         MinHeight="700">
     <Window.Resources>
         <converters:FileSizeConverter x:Key="FileSizeConverter" />
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -59,14 +61,11 @@
                       IsChecked="{Binding RecursiveFolderScanning}" />
         </Grid>
 
-        <Border Grid.Row="2"
-                Margin="0,0,0,16"
-                Padding="12"
-                BorderBrush="#B42318"
-                BorderThickness="1"
-                CornerRadius="6">
+        <Expander Grid.Row="2" Margin="0,0,0,16" Header="Safety and animation"
+                  IsExpanded="{Binding HasAnimatedFiles, Mode=OneWay}">
+        <Border Padding="12"
+                BorderBrush="#B42318" BorderThickness="1" CornerRadius="6">
             <StackPanel>
-                <TextBlock FontWeight="SemiBold" Text="Safety: original replacement" />
                 <TextBlock Margin="0,4,0,10"
                            Text="Replacement is off by default. When enabled, originals are replaced only after conversion, verification, policy checks, and optional backup creation succeed." />
                 <WrapPanel>
@@ -94,19 +93,16 @@
                 </WrapPanel>
             </StackPanel>
         </Border>
+        </Expander>
 
-        <Border Grid.Row="3"
-                Margin="0,0,0,16"
-                Padding="12"
-                BorderBrush="#D0D7DE"
-                BorderThickness="1"
-                CornerRadius="6">
+        <Expander Grid.Row="3" Margin="0,0,0,16" Header="SVG rasterization and codec diagnostics"
+                  IsExpanded="{Binding HasSvgFiles, Mode=OneWay}">
+        <Border Padding="12" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock FontWeight="SemiBold" Text="SVG rasterization and codec diagnostics" />
                 <WrapPanel Grid.Row="1" Margin="0,8,0,0">
                     <StackPanel Margin="0,0,14,8" Orientation="Horizontal">
                         <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Width" />
@@ -137,8 +133,33 @@
                 </WrapPanel>
             </Grid>
         </Border>
+        </Expander>
 
-        <Border Grid.Row="4"
+        <Expander Grid.Row="4" Margin="0,0,0,16" Header="Camera RAW (NEF / CR2)" IsExpanded="True"
+                  Visibility="{Binding HasRawFiles, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Border Padding="12" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6">
+                <StackPanel>
+                    <TextBlock Text="Embedded Preview is fast and camera-rendered; Full Development uses full sensor data. RAW originals are never replaced." TextWrapping="Wrap" />
+                    <WrapPanel Margin="0,8,0,0">
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Mode" />
+                        <ComboBox Width="160" Margin="0,0,14,0" ItemsSource="{Binding RawProcessingModes}" SelectedItem="{Binding SelectedRawProcessingMode}" />
+                        <CheckBox Margin="0,0,14,0" Content="Explicit preview fallback" IsChecked="{Binding AllowRawPreviewFallback}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="White balance" />
+                        <ComboBox Width="110" Margin="0,0,14,0" ItemsSource="{Binding RawWhiteBalanceModes}" SelectedItem="{Binding SelectedRawWhiteBalanceMode}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Exposure EV (-3..3)" />
+                        <TextBox Width="65" Margin="0,0,14,0" Text="{Binding RawExposureCompensationEv, UpdateSourceTrigger=PropertyChanged}" />
+                        <CheckBox Margin="0,0,14,0" Content="Auto brightness" IsChecked="{Binding RawAutoBright}" />
+                        <CheckBox Margin="0,0,14,0" Content="Highlight recovery" IsChecked="{Binding RawHighlightRecovery}" />
+                        <CheckBox Margin="0,0,14,0" Content="Basic noise reduction" IsChecked="{Binding RawNoiseReduction}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Demosaic" />
+                        <ComboBox Width="120" ItemsSource="{Binding RawDemosaicQualities}" SelectedItem="{Binding SelectedRawDemosaicQuality}" />
+                    </WrapPanel>
+                    <TextBlock Margin="0,8,0,0" Text="{Binding RawDiagnostics}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Expander>
+
+        <Border Grid.Row="5"
                 Padding="8"
                 BorderBrush="#D0D7DE"
                 BorderThickness="1"
@@ -157,6 +178,9 @@
                     <DataGridTextColumn Binding="{Binding SourceSizeBytes, Converter={StaticResource FileSizeConverter}}" Header="Source Size" Width="110" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding Width}" Header="Width" Width="80" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding Height}" Header="Height" Width="80" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding Camera}" Header="Camera" Width="130" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding PreviewDimensions}" Header="RAW Preview" Width="110" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding RawMode}" Header="RAW Mode" Width="120" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding Animated}" Header="Animated" Width="85" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding FrameCount}" Header="Frames" Width="70" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding DurationMilliseconds}" Header="Duration ms" Width="95" IsReadOnly="True" />
@@ -189,7 +213,7 @@
             </DataGrid>
         </Border>
 
-        <Grid Grid.Row="5" Margin="0,16,0,0">
+        <Grid Grid.Row="6" Margin="0,16,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

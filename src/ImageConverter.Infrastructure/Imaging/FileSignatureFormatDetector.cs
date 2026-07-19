@@ -32,6 +32,8 @@ public sealed class FileSignatureFormatDetector : IFileFormatDetector
         [".heic"] = ImageFormat.Heic,
         [".heif"] = ImageFormat.Heif,
         [".svg"] = ImageFormat.Svg
+        ,[".nef"] = ImageFormat.Nef
+        ,[".cr2"] = ImageFormat.Cr2
     };
 
     public async Task<DetectedFileFormat> DetectAsync(string path, CancellationToken cancellationToken)
@@ -119,6 +121,17 @@ public sealed class FileSignatureFormatDetector : IFileFormatDetector
             return ImageFormat.WebP;
         }
 
+        if (bytes.Length >= 12 && IsTiff(bytes) &&
+            bytes[8] == (byte)'C' && bytes[9] == (byte)'R' && bytes[10] == 2 && bytes[11] == 0)
+        {
+            return ImageFormat.Cr2;
+        }
+
+        if (bytes.Length >= 4 && IsTiff(bytes) && LooksLikeNikonNef(bytes))
+        {
+            return ImageFormat.Nef;
+        }
+
         if (bytes.Length >= 4 &&
             ((bytes[0] == 0x49 && bytes[1] == 0x49 && bytes[2] == 0x2A && bytes[3] == 0x00) ||
              (bytes[0] == 0x4D && bytes[1] == 0x4D && bytes[2] == 0x00 && bytes[3] == 0x2A)))
@@ -138,6 +151,17 @@ public sealed class FileSignatureFormatDetector : IFileFormatDetector
         }
 
         return ImageFormat.Unknown;
+    }
+
+    private static bool IsTiff(ReadOnlySpan<byte> bytes) => bytes.Length >= 4 &&
+        ((bytes[0] == 0x49 && bytes[1] == 0x49 && bytes[2] == 0x2A && bytes[3] == 0) ||
+         (bytes[0] == 0x4D && bytes[1] == 0x4D && bytes[2] == 0 && bytes[3] == 0x2A));
+
+    private static bool LooksLikeNikonNef(ReadOnlySpan<byte> bytes)
+    {
+        var text = Encoding.ASCII.GetString(bytes);
+        return text.Contains("NIKON", StringComparison.OrdinalIgnoreCase) &&
+               (text.Contains("NIKON CORPORATION", StringComparison.OrdinalIgnoreCase) || text.Contains("NIKON D", StringComparison.OrdinalIgnoreCase) || text.Contains("NIKON Z", StringComparison.OrdinalIgnoreCase));
     }
 
     private static ImageFormat DetectHeif(ReadOnlySpan<byte> bytes)

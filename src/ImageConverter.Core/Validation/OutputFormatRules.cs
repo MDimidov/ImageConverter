@@ -5,7 +5,7 @@ namespace ImageConverter.Core.Validation;
 public static class OutputFormatRules
 {
     public static bool IsSupportedSourceFormat(ImageFormat format) =>
-        format is ImageFormat.Jpeg or ImageFormat.Png or ImageFormat.WebP or ImageFormat.Tiff or ImageFormat.Gif or ImageFormat.Heic or ImageFormat.Heif or ImageFormat.Svg;
+        format is ImageFormat.Jpeg or ImageFormat.Png or ImageFormat.WebP or ImageFormat.Tiff or ImageFormat.Gif or ImageFormat.Heic or ImageFormat.Heif or ImageFormat.Svg or ImageFormat.Nef or ImageFormat.Cr2;
 
     public static bool IsSupportedOutputFormat(ImageFormat format) =>
         format is ImageFormat.Jpeg or ImageFormat.Png or ImageFormat.WebP or ImageFormat.Tiff or ImageFormat.Gif;
@@ -17,7 +17,7 @@ public static class OutputFormatRules
         IsSupportedOutputFormat(format, heicEncodingAvailable) ? format : fallback;
 
     public static ImageFormat ResolveOutputFormat(OutputMode outputMode, ImageFormat selectedFormat, ImageFormat sourceFormat) =>
-        outputMode == OutputMode.PreserveOriginalFormat ? sourceFormat : selectedFormat;
+        outputMode == OutputMode.PreserveOriginalFormat && !IsRaw(sourceFormat) ? sourceFormat : selectedFormat;
 
     public static ImageFormat ResolveOutputFormat(
         OutputMode outputMode,
@@ -28,4 +28,6 @@ public static class OutputFormatRules
         var resolved = ResolveOutputFormat(outputMode, selectedFormat, sourceFormat);
         return IsSupportedOutputFormat(resolved, heicEncodingAvailable) ? resolved : ImageFormat.Jpeg;
     }
+
+    public static bool IsRaw(ImageFormat format) => format is ImageFormat.Nef or ImageFormat.Cr2;
 }

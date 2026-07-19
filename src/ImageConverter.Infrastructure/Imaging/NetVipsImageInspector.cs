@@ -11,11 +11,20 @@ public sealed class NetVipsImageInspector : IImageInspector
     private readonly IImageCodecCapabilityService _codecCapabilityService;
     private readonly SecureSvgInspector _svgInspector = new();
     private readonly MagickHeicDecoder _heicDecoder = new();
+    private readonly IRawImageInspector? _rawInspector;
+    private readonly IRawCapabilityService? _rawCapabilities;
 
     public NetVipsImageInspector(IFileFormatDetector fileFormatDetector, IImageCodecCapabilityService codecCapabilityService)
+        : this(fileFormatDetector, codecCapabilityService, null, null)
+    {
+    }
+
+    public NetVipsImageInspector(IFileFormatDetector fileFormatDetector, IImageCodecCapabilityService codecCapabilityService, IRawImageInspector? rawInspector, IRawCapabilityService? rawCapabilities)
     {
         _fileFormatDetector = fileFormatDetector;
         _codecCapabilityService = codecCapabilityService;
+        _rawInspector = rawInspector;
+        _rawCapabilities = rawCapabilities;
     }
 
     public async Task<BasicImageInfo> InspectAsync(string path, CancellationToken cancellationToken)
@@ -34,6 +43,25 @@ public sealed class NetVipsImageInspector : IImageInspector
                 IsSupported = false,
                 WarningOrError = formatResult.Warning ?? "Unsupported file format."
             };
+        }
+
+        if (Core.Validation.OutputFormatRules.IsRaw(formatResult.Format))
+        {
+            try
+            {
+                if (_rawInspector is null || _rawCapabilities?.CanInspect(formatResult.Format) != true)
+                    throw new RawBackendException(RawFailureCode.BackendUnavailable, _rawCapabilities?.GetCapabilities().FailureReason ?? "RAW backend is unavailable.");
+                var raw = await _rawInspector.InspectAsync(path, cancellationToken);
+                var warning = raw.HasEmbeddedPreview && raw.FullWidth is > 0 && raw.FullHeight is > 0 && raw.PreviewWidth is > 0 && raw.PreviewHeight is > 0 &&
+                              (raw.PreviewWidth < raw.FullWidth || raw.PreviewHeight < raw.FullHeight)
+                    ? $"Embedded preview is {raw.PreviewWidth} x {raw.PreviewHeight}, lower than full RAW {raw.FullWidth} x {raw.FullHeight}."
+                    : formatResult.Warning;
+                return new BasicImageInfo { Path = path, FileName = fileInfo.Name, Format = raw.RawFormat, FileSizeBytes = fileInfo.Length, Width = raw.FullWidth, Height = raw.FullHeight, IsSupported = true, RawInfo = raw, WarningOrError = warning };
+            }
+            catch (Exception exception)
+            {
+                return new BasicImageInfo { Path = path, FileName = fileInfo.Name, Format = formatResult.Format, FileSizeBytes = fileInfo.Exists ? fileInfo.Length : 0, IsSupported = true, RawInfo = new RawImageInfo { IsRaw = true, RawFormat = formatResult.Format }, WarningOrError = exception.Message };
+            }
         }
 
         if (!_codecCapabilityService.CanDecode(formatResult.Format))

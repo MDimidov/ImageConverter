@@ -36,12 +36,15 @@ public sealed class Phase4RegressionTests : IDisposable
         var filter = FileDialogFilterBuilder.Build();
 
         Assert.Equal(
-            [".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff", ".svg", ".heic", ".heif"],
+            [".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff", ".svg", ".heic", ".heif", ".nef", ".cr2"],
             FileDialogFilterBuilder.SupportedExtensions);
         Assert.Contains("Supported image files", filter);
         Assert.Contains("Standard raster images", filter);
         Assert.Contains("HEIC/HEIF images", filter);
         Assert.Contains("SVG images", filter);
+        Assert.Contains("Camera RAW images", filter);
+        Assert.Contains("*.nef", filter, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("*.cr2", filter, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("All files", filter);
         Assert.Contains("*.gif", filter, StringComparison.OrdinalIgnoreCase);
     }

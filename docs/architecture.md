@@ -73,6 +73,10 @@ The App layer exposes safety controls and requires explicit confirmation before 
 
 Cross-format replacement is intentionally rejected in this phase because the current safe operation replaces the existing source path atomically and does not provide a tested transaction that changes the final extension while removing the old source.
 
+## Phase 6 Camera RAW
+
+Core owns RAW modes, settings, limits, structured capabilities/results/failure codes, fallback intent, input/output rules, and unconditional replacement policy. Infrastructure owns application-local LibRaw probing/process execution, inspection, preview extraction, full development, cancellation/timeouts, bounded diagnostics, and cleanup. Developed JPEG/TIFF data enters the unchanged NetVips transform, encode, and verify pipeline. The App uses MVVM and retains no sensor buffers.
+
 ## Phase 4 HEIC and SVG
 
 Core owns the format capability model, SVG security/rasterization settings, and pure SVG dimension resolution. Infrastructure owns native capability probing, the isolated Magick.NET HEIC decoder adapter, NetVips transforms and output encoding, SVG XML inspection, SVG rasterization, and output verification.

@@ -75,3 +75,5 @@ The replacement service uses Windows `File.Replace`, which is the primary safe s
 Phase 3 does not claim cross-platform replacement guarantees. Cross-extension replacement is rejected because changing the final extension and removing the old source cannot be guaranteed with the same tested atomic operation in the current workflow.
 
 If backup creation, verification, cancellation, path validation, output verification, or replacement fails, the original source file is preserved.
+
+NEF and CR2 receive stronger Phase 6 protection: Core rejects detected RAW formats regardless of global settings or caller hints, Infrastructure rejects `.nef`/`.cr2` defensively before backup, and raster output remains only in `Converted`. No RAW-only backup is created because replacement is never attempted.

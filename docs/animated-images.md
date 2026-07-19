@@ -2,6 +2,8 @@
 
 Phase 5 supports animated GIF and animated WebP input. Detection is content-based: GIF87a/GIF89a signatures and RIFF/WEBP containers are accepted, then libvips inspection determines `n-pages`; one-page GIF/WebP files remain ordinary static images.
 
+RAW preview extraction uses normal queue concurrency, while full RAW development is independently limited to one memory-heavy job. RAW and animation failures remain per-file and do not stop the batch.
+
 ## Policies
 
 - `KeepAnimation` uses the explicit multi-page encoder path only after runtime probing confirms it. No first-frame fallback occurs.
