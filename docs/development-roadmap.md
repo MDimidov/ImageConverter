@@ -1,5 +1,16 @@
 # Development Roadmap
 
+## Completed: Phase 8 - Final usability and productization
+
+- safe user preset lifecycle/import/export;
+- bounded local history and CSV export;
+- bounded comparison preview service;
+- deterministic output-only batch rename;
+- rotation, flip, normalized crop and watermark pipeline;
+- portable self-contained publish and Inno Setup packaging.
+
+Explicitly excluded: AVIF/JPEG XL, CLI, watch folders, duplicate detection, Explorer integration, updates, cloud/telemetry/AI, PDF and video.
+
 ## Completed: Phase 1 - Project Foundation
 
 - established the initial Core domain model set and service abstractions;

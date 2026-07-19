@@ -30,10 +30,10 @@ public partial class App : Application
             })
             .UseSerilog(static (context, _, loggerConfiguration) =>
             {
-                var logsDirectory = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "ImageConverter",
-                    "Logs");
+                var portable = File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.mode"));
+                var logsDirectory = portable
+                    ? Path.Combine(AppContext.BaseDirectory, "Data", "Logs")
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ImageConverter", "Logs");
 
                 Directory.CreateDirectory(logsDirectory);
 

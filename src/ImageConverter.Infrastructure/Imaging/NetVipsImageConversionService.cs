@@ -220,7 +220,10 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 using var oriented = animationDecision.AnimationLost
                     ? orientedAll.Crop(0, 0, animation.Width, animation.Height)
                     : orientedAll.Copy();
-                hasAlpha = HasAlphaChannel(oriented);
+                using var transformed = ApplyTransforms(oriented, job.Settings.Transform);
+                var transformedDimensions = new ImageDimensions(transformed.Width, animationDecision.AnimationPreserved ? GetInt(transformed, "page-height", transformed.Height) : transformed.Height);
+                expectedDimensions = ResizeCalculator.Calculate(transformedDimensions, job.Settings.Resize);
+                hasAlpha = HasAlphaChannel(transformed);
                 job.HasTransparency = hasAlpha;
 
                 if (WillDiscardTransparency(outputFormat, hasAlpha))
@@ -230,7 +233,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 
                 if (targetEnabled)
                 {
-                    optimizationResult = await OptimizeAsync(oriented, sourceDimensions, expectedDimensions, outputFormat, job.Settings, tempPath, progress, cancellationToken);
+                    optimizationResult = await OptimizeAsync(transformed, transformedDimensions, expectedDimensions, outputFormat, job.Settings, tempPath, progress, cancellationToken);
                     if (optimizationResult.FailureCode != OptimizationFailureCode.None)
                         return Fail(optimizationResult.FailureCode.ToString().ToLowerInvariant(), "Target-size optimization could not produce an acceptable output.");
                     expectedDimensions = optimizationResult.FinalDimensions;
@@ -239,8 +242,9 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 }
                 else
                 {
-                    using var resized = ResizeIfNeeded(oriented, sourceDimensions, expectedDimensions);
-                    using var encodedImage = FlattenForJpegIfNeeded(resized, outputFormat, hasAlpha);
+                    using var resized = ResizeIfNeeded(transformed, transformedDimensions, expectedDimensions);
+                    using var watermarked = ApplyWatermark(resized, job.Settings.Watermark);
+                    using var encodedImage = FlattenForJpegIfNeeded(watermarked, outputFormat, watermarked.HasAlpha());
                     Report(progress, ConversionStatus.Encoding, "Encoding output.");
                     await Task.Run(() => Save(encodedImage, tempPath, outputFormat, job.Settings), cancellationToken);
                 }
@@ -256,7 +260,9 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 return Fail("verification_failed", verification.ErrorMessage ?? "Output verification failed.");
             }
 
-            var destinationPath = _outputPathGenerator.CreateDestinationPath(job.SourcePath, outputFormat);
+            var destinationPath = job.Settings.BatchRename.Enabled && !string.IsNullOrWhiteSpace(job.DestinationPath)
+                ? Path.GetFullPath(job.DestinationPath)
+                : _outputPathGenerator.CreateDestinationPath(job.SourcePath, outputFormat);
             Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
             if (string.Equals(Path.GetFullPath(destinationPath), Path.GetFullPath(job.SourcePath), StringComparison.OrdinalIgnoreCase))
             {
@@ -291,7 +297,6 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 else
                 {
                 Report(progress, ConversionStatus.EvaluatingReplacement, "Evaluating replacement policy.");
-                var sameExtension = string.Equals(Path.GetExtension(job.SourcePath), Path.GetExtension(destinationPath), StringComparison.OrdinalIgnoreCase);
                 var evaluation = _replacementPolicyEvaluator.Evaluate(
                     replacementPolicy,
                     new ReplacementEvaluationContext
@@ -305,7 +310,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                         WouldLoseAnimation = animationDecision.AnimationLost,
                         AnimationPreserved = animationDecision.AnimationPreserved,
                         WouldLoseTransparency = WillDiscardTransparency(outputFormat, hasAlpha),
-                        UnsafePath = !sameExtension || string.Equals(Path.GetFullPath(job.SourcePath), Path.GetFullPath(destinationPath), StringComparison.OrdinalIgnoreCase),
+                        UnsafePath = string.Equals(Path.GetFullPath(job.SourcePath), Path.GetFullPath(destinationPath), StringComparison.OrdinalIgnoreCase),
                         IsCancellationRequested = cancellationToken.IsCancellationRequested
                     });
 
@@ -495,7 +500,8 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                     var path = Path.Combine(directory, $"attempt-{number:D3}{format.GetExtension()}");
                     ReportOptimization(progress, OptimizationStage.EncodingAttempt, number, settings, quality, dimensions, null, OptimizationDecisionEngine.SelectBest(attempts, settings.TargetBytes, settings.Policy)?.Bytes, stage);
                     using (var resized = ResizeIfNeeded(prepared, sourceDimensions, dimensions))
-                    using (var flattened = FlattenForJpegIfNeeded(resized, format, resized.HasAlpha()))
+                    using (var watermarked = ApplyWatermark(resized, conversion.Watermark))
+                    using (var flattened = FlattenForJpegIfNeeded(watermarked, format, watermarked.HasAlpha()))
                     {
                         var trialSettings = new ConversionSettings { Quality = quality, MetadataPolicy = conversion.MetadataPolicy };
                         await Task.Run(() => Save(flattened, path, format, trialSettings), token);
@@ -553,6 +559,70 @@ public sealed class NetVipsImageConversionService : IImageConversionService
     }
 
     private static bool HasAlphaChannel(Image image) => image.HasAlpha();
+
+    private static Image ApplyTransforms(Image image, TransformSettings settings)
+    {
+        var validation = TransformValidator.Validate(settings, new ImageDimensions(image.Width, GetInt(image, "page-height", image.Height)));
+        if (!validation.IsValid) throw new InvalidOperationException($"{validation.ErrorCode}: {validation.Message}");
+        Image current = image.Copy();
+        try
+        {
+            if (settings.Rotation != RotationMode.None)
+            {
+                var angle = settings.Rotation switch { RotationMode.Clockwise90 => Enums.Angle.D90, RotationMode.Rotate180 => Enums.Angle.D180, _ => Enums.Angle.D270 };
+                var next = current.Rot(angle); current.Dispose(); current = next;
+            }
+            if (settings.Flip != FlipMode.None)
+            {
+                var next = current.Flip(settings.Flip == FlipMode.Horizontal ? Enums.Direction.Horizontal : Enums.Direction.Vertical); current.Dispose(); current = next;
+            }
+            if (settings.CropMode != CropMode.None)
+            {
+                var c=settings.Crop; var x=(int)Math.Floor(c.X*current.Width);var y=(int)Math.Floor(c.Y*current.Height);var w=Math.Min(current.Width-x,Math.Max(1,(int)Math.Floor(c.Width*current.Width)));var h=Math.Min(current.Height-y,Math.Max(1,(int)Math.Floor(c.Height*current.Height)));
+                var next=current.Crop(x,y,w,h);current.Dispose();current=next;
+            }
+            return current;
+        }
+        catch { current.Dispose(); throw; }
+    }
+
+    private static Image ApplyWatermark(Image image, WatermarkSettings settings)
+    {
+        var validation=WatermarkValidator.Validate(settings);if(!validation.IsValid)throw new InvalidOperationException($"{validation.ErrorCode}: {validation.Message}");
+        if(!settings.Enabled)return image.Copy();
+        Image mark;
+        if(settings.Type==WatermarkType.Image)
+        {
+            if(!File.Exists(settings.ImagePath))throw new FileNotFoundException("Watermark file is missing.",settings.ImagePath);
+            var ext=Path.GetExtension(settings.ImagePath);if(!ext.Equals(".png",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Only PNG image watermarks are supported.");
+            using var loaded=Image.NewFromFile(settings.ImagePath,access:Enums.Access.Sequential);var target=Math.Max(1,(int)Math.Round(image.Width*settings.ImageScalePercentage/100d));mark=loaded.ThumbnailImage(target);
+        }
+        else
+        {
+            var escaped=settings.Text.Replace("&","&amp;").Replace("<","&lt;").Replace(">","&gt;");
+            mark=Image.Text(escaped,font:$"{settings.FontFamily} {settings.FontSize.ToString(System.Globalization.CultureInfo.InvariantCulture)}",rgba:true,dpi:96);
+        }
+        using(mark)
+        {
+            Image placed=mark;if(Math.Abs(settings.RotationAngle)>.001)placed=mark.Rotate(settings.RotationAngle);
+            try
+            {
+                using var alpha=placed.HasAlpha()?placed.ExtractBand(placed.Bands-1):Image.Black(placed.Width,placed.Height).NewFromImage(255);
+                using var scaledAlpha=alpha.Linear([settings.Opacity],[0.0]);
+                using var rgb=placed.Bands>=3?placed.ExtractBand(0,n:3):placed.Colourspace(Enums.Interpretation.Srgb);
+                using var rgba=rgb.Bandjoin(scaledAlpha);
+                var (x,y)=WatermarkCoordinates(image.Width,image.Height,rgba.Width,rgba.Height,settings);
+                return image.Composite2(rgba,Enums.BlendMode.Over,x:x,y:y);
+            }
+            finally { if(!ReferenceEquals(placed,mark))placed.Dispose(); }
+        }
+    }
+
+    private static (int X,int Y) WatermarkCoordinates(int width,int height,int markWidth,int markHeight,WatermarkSettings s)
+    {
+        var left=s.MarginX;var centerX=(width-markWidth)/2;var right=Math.Max(0,width-markWidth-s.MarginX);var top=s.MarginY;var centerY=(height-markHeight)/2;var bottom=Math.Max(0,height-markHeight-s.MarginY);
+        return s.Position switch {WatermarkPosition.TopLeft=>(left,top),WatermarkPosition.TopCenter=>(centerX,top),WatermarkPosition.TopRight=>(right,top),WatermarkPosition.CenterLeft=>(left,centerY),WatermarkPosition.Center=>(centerX,centerY),WatermarkPosition.CenterRight=>(right,centerY),WatermarkPosition.BottomLeft=>(left,bottom),WatermarkPosition.BottomCenter=>(centerX,bottom),WatermarkPosition.Custom=>((int)(s.CustomX*Math.Max(0,width-markWidth)),(int)(s.CustomY*Math.Max(0,height-markHeight))),_=>(right,bottom)};
+    }
 
     private static bool WillDiscardTransparency(ImageFormat outputFormat, bool hasAlpha) =>
         hasAlpha && outputFormat is ImageFormat.Jpeg or ImageFormat.Heic;
@@ -709,10 +779,13 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 token.ThrowIfCancellationRequested();
                 Report(progress, ConversionStatus.Encoding, $"Encoding frame {index + 1} of {animation.FrameCount}.", index + 1, animation.FrameCount);
                 using var frame = pages.Crop(0, index * animation.Height, animation.Width, animation.Height);
-                var expected = ResizeCalculator.Calculate(new ImageDimensions(animation.Width, animation.Height), job.Settings.Resize);
-                using var resized = ResizeIfNeeded(frame, new ImageDimensions(animation.Width, animation.Height), expected);
+                using var transformed = ApplyTransforms(frame, job.Settings.Transform);
+                var transformedDimensions = new ImageDimensions(transformed.Width, transformed.Height);
+                var expected = ResizeCalculator.Calculate(transformedDimensions, job.Settings.Resize);
+                using var resized = ResizeIfNeeded(transformed, transformedDimensions, expected);
                 var hasAlpha = resized.HasAlpha();
-                using var encoded = FlattenForJpegIfNeeded(resized, format, hasAlpha);
+                using var watermarked = ApplyWatermark(resized, job.Settings.Watermark);
+                using var encoded = FlattenForJpegIfNeeded(watermarked, format, hasAlpha);
                 var name = FramePathGenerator.CreateFrameFileName(job.SourcePath, index + 1, animation.FrameCount, format);
                 var staged = Path.Combine(stagingDirectory, name);
                 await Task.Run(() => Save(encoded, staged, format, job.Settings), token);

@@ -23,3 +23,9 @@ Run these checks with disposable files only.
 - SVG source conversion keeps the original SVG untouched even when replacement is enabled.
 - HEIC replacement is attempted only for HEIC-to-HEIC when decode and encode are available; HEIF replacement is rejected.
 - With global replacement enabled and mixed input, NEF/CR2 must convert to `Converted` without backup or replacement; verify each RAW SHA-256 is unchanged.
+# Phase 8 additions
+
+- Import a preset requesting replacement and confirm the batch confirmation cannot be bypassed.
+- Test batch rename, transforms and watermarks with source SHA-256 before/after.
+- Force history/preset/portable-data failures; conversion sources and verified results must remain safe.
+- Cancel during preview, watermark and target-size trials; verify deterministic temporary cleanup.

@@ -57,10 +57,7 @@ public sealed class SafeFileReplacementService : ISafeFileReplacementService
                 return Task.FromResult(Fail(originalFullPath, convertedFullPath, ReplacementDecision.RejectedVerificationFailure, ReplacementFailureCode.ZeroByteOutput, "Converted file is empty."));
             }
 
-            if (!string.Equals(Path.GetExtension(originalFullPath), Path.GetExtension(convertedFullPath), StringComparison.OrdinalIgnoreCase))
-            {
-                return Task.FromResult(Fail(originalFullPath, convertedFullPath, ReplacementDecision.RejectedUnsafePath, ReplacementFailureCode.UnsafePath, "Cross-extension replacement is not supported in Phase 3."));
-            }
+            var sameExtension = string.Equals(Path.GetExtension(originalFullPath), Path.GetExtension(convertedFullPath), StringComparison.OrdinalIgnoreCase);
 
             var originalCreationTimeUtc = originalInfo.CreationTimeUtc;
             var originalLastWriteTimeUtc = originalInfo.LastWriteTimeUtc;
@@ -79,24 +76,41 @@ public sealed class SafeFileReplacementService : ISafeFileReplacementService
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            _logger.LogInformation("Starting atomic replacement for {OriginalPath} with {ConvertedPath}.", originalFullPath, convertedFullPath);
+            string finalPath;
+            if (sameExtension)
+            {
+                _logger.LogInformation("Starting atomic same-extension replacement for {OriginalPath} with {ConvertedPath}.", originalFullPath, convertedFullPath);
+                File.Replace(convertedFullPath, originalFullPath, null, ignoreMetadataErrors: true);
+                finalPath = originalFullPath;
+            }
+            else
+            {
+                finalPath = CreateCrossFormatTargetPath(originalFullPath, convertedFullPath);
+                _logger.LogInformation("Starting verified cross-format replacement for {OriginalPath}. New path {FinalPath}.", originalFullPath, finalPath);
+                File.Move(convertedFullPath, finalPath);
+                var movedInfo = new FileInfo(finalPath);
+                if (!movedInfo.Exists || movedInfo.Length != convertedInfo.Length)
+                {
+                    return Task.FromResult(Fail(originalFullPath, finalPath, ReplacementDecision.Failed, ReplacementFailureCode.AtomicReplaceFailed, "Cross-format output verification failed after final move.", backupPath));
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Delete(originalFullPath);
+            }
 
-            File.Replace(convertedFullPath, originalFullPath, null, ignoreMetadataErrors: true);
-
-            var finalInfo = new FileInfo(originalFullPath);
+            var finalInfo = new FileInfo(finalPath);
             if (!finalInfo.Exists || finalInfo.Length <= 0)
             {
-                return Task.FromResult(Fail(originalFullPath, originalFullPath, ReplacementDecision.Failed, ReplacementFailureCode.AtomicReplaceFailed, "Final file verification failed after replacement.", backupPath));
+                return Task.FromResult(Fail(originalFullPath, finalPath, ReplacementDecision.Failed, ReplacementFailureCode.AtomicReplaceFailed, "Final file verification failed after replacement.", backupPath));
             }
 
             if (policy.PreserveTimestamps)
             {
-                File.SetCreationTimeUtc(originalFullPath, originalCreationTimeUtc);
-                File.SetLastWriteTimeUtc(originalFullPath, originalLastWriteTimeUtc);
-                _logger.LogInformation("Restored timestamps for {OriginalPath}.", originalFullPath);
+                File.SetCreationTimeUtc(finalPath, originalCreationTimeUtc);
+                File.SetLastWriteTimeUtc(finalPath, originalLastWriteTimeUtc);
+                _logger.LogInformation("Restored timestamps for {FinalPath}.", finalPath);
             }
 
-            File.SetAttributes(originalFullPath, finalInfo.Attributes | (originalAttributes & FileAttributes.ReadOnly));
+            File.SetAttributes(finalPath, finalInfo.Attributes | (originalAttributes & FileAttributes.ReadOnly));
 
             return Task.FromResult(new FileReplacementResult
             {
@@ -104,7 +118,7 @@ public sealed class SafeFileReplacementService : ISafeFileReplacementService
                 Decision = ReplacementDecision.Replaced,
                 FailureCode = ReplacementFailureCode.None,
                 OriginalPath = originalFullPath,
-                FinalPath = originalFullPath,
+                FinalPath = finalPath,
                 BackupPath = backupPath
             });
         }
@@ -174,6 +188,17 @@ public sealed class SafeFileReplacementService : ISafeFileReplacementService
             index++;
         }
 
+        return candidate;
+    }
+
+    private static string CreateCrossFormatTargetPath(string originalPath, string convertedPath)
+    {
+        var directory = Path.GetDirectoryName(originalPath) ?? throw new IOException("Original path has no directory.");
+        var baseName = Path.GetFileNameWithoutExtension(originalPath);
+        var extension = Path.GetExtension(convertedPath);
+        var candidate = Path.Combine(directory, baseName + extension);
+        if (string.Equals(candidate, originalPath, StringComparison.OrdinalIgnoreCase)) throw new IOException("Cross-format target path is unsafe.");
+        for (var index = 1; File.Exists(candidate); index++) candidate = Path.Combine(directory, $"{baseName}_{index}{extension}");
         return candidate;
     }
 

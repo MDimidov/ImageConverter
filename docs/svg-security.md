@@ -1,5 +1,7 @@
 # SVG Security
 
+Phase 8 preserves the hostile-input SVG boundary. SVG is never accepted as an image watermark in the current implementation; presets cannot embed external files or enable remote/file URI loading. Rotation/crop occurs only after secure rasterization.
+
 SVG is input-only and is treated as hostile content.
 
 Before rasterization, the Infrastructure layer performs bounded secure inspection:

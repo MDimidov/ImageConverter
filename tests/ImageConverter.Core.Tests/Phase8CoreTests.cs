@@ -1,0 +1,27 @@
+using ImageConverter.Core.Conversion;
+using ImageConverter.Core.Enums;
+using ImageConverter.Core.Models;
+using ImageConverter.Core.Validation;
+
+namespace ImageConverter.Core.Tests;
+
+public sealed class Phase8CoreTests
+{
+    [Fact] public void Built_in_presets_are_immutable_marked_and_unique(){Assert.All(Presets.DefaultPresets.All,p=>Assert.True(p.IsBuiltIn));Assert.Equal(Presets.DefaultPresets.All.Count,Presets.DefaultPresets.All.Select(p=>p.Id).Distinct().Count());}
+    [Fact] public void Preset_validation_trims_for_duplicate_detection(){var p=new ConversionPreset{Id=Guid.NewGuid(),Name=" Demo ",DisplayName="Demo",Quality=80,MetadataPolicy=MetadataPolicy.RemoveAll};Assert.True(PresetValidator.Validate(p).IsValid);Assert.True(PresetValidator.HasDuplicateName([p],"demo"));}
+    [Fact] public void Future_preset_schema_is_rejected(){var p=new ConversionPreset{Id=Guid.NewGuid(),Name="X",DisplayName="X",SchemaVersion=99};Assert.Equal(Phase8ErrorCode.PresetSchemaUnsupported,PresetValidator.Validate(p).ErrorCode);}
+    [Fact] public void Preset_replacement_never_bypasses_confirmation(){var p=new ConversionPreset{Id=Guid.NewGuid(),Name="X",DisplayName="X",Settings=new(){ReplacementPolicy=new(){ReplaceOriginal=true}}};Assert.Contains(PresetValidator.Validate(p).Warnings,x=>x.Contains("confirmation"));}
+    [Fact] public void Rename_tokens_padding_and_order_are_deterministic(){var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));var items=new[]{Item("z.jpg",Guid.NewGuid()),Item("a.png",Guid.NewGuid())};var r=new BatchRenamePlanner().Plan(items,new(){Enabled=true,Template="{index:0000}_{name}_{width}x{height}_{format}"},dir,new DateTimeOffset(2026,7,19,0,0,0,TimeSpan.Zero));Assert.True(r.Success);Assert.StartsWith("0001_a_100x50_Jpeg",r.Items[0].FileName);}
+    [Theory][InlineData("../{name}")][InlineData("C:\\temp\\{name}")]public void Rename_blocks_traversal_and_absolute_paths(string template){var r=new BatchRenamePlanner().Plan([Item("a.jpg",Guid.NewGuid())],new(){Enabled=true,Template=template},Path.GetTempPath(),DateTimeOffset.UtcNow);Assert.False(r.Success);}
+    [Theory][InlineData("CON")][InlineData("nul")]public void Rename_blocks_reserved_windows_names(string name){var r=new BatchRenamePlanner().Plan([Item("a.jpg",Guid.NewGuid())],new(){Enabled=true,Template=name},Path.GetTempPath(),DateTimeOffset.UtcNow);Assert.False(r.Success);}
+    [Fact] public void Rename_sanitizes_invalid_characters_and_conflicts(){var id1=Guid.NewGuid();var id2=Guid.NewGuid();var r=new BatchRenamePlanner().Plan([Item("a.jpg",id1),Item("b.jpg",id2)],new(){Enabled=true,Template="same:bad"},Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")),DateTimeOffset.UtcNow);Assert.True(r.Success);Assert.Contains("same_bad",r.Items[0].FileName);Assert.NotEqual(r.Items[0].FileName,r.Items[1].FileName);}
+    [Fact] public void Crop_validation_rejects_non_finite_and_outside(){Assert.Equal(Phase8ErrorCode.InvalidCrop,TransformValidator.Validate(new(){CropMode=CropMode.CustomRectangle,Crop=new(){X=double.NaN}},new(100,100)).ErrorCode);Assert.Equal(Phase8ErrorCode.CropOutsideBounds,TransformValidator.Validate(new(){CropMode=CropMode.CustomRectangle,Crop=new(){X=.8,Width=.4,Height=.5}},new(100,100)).ErrorCode);}
+    [Fact] public void Rotation_plan_swaps_dimensions_before_crop(){var p=TransformValidator.Plan(new(){Rotation=RotationMode.Clockwise90,CropMode=CropMode.CustomRectangle,Crop=new(){Width=.5,Height=.5}},new(400,200));Assert.Equal(new ImageDimensions(100,200),p.TransformedDimensions);}
+    [Fact] public void Transform_order_is_explicit(){Assert.Equal(new[]{"Decode","NormalizeOrientation","RawOrSvg","RotateAndFlip","Crop","Resize","Watermark","Encode","Verify"},TransformValidator.ProcessingOrder);}
+    [Fact] public void Watermark_rejects_empty_text_remote_uri_and_bad_opacity(){Assert.False(WatermarkValidator.Validate(new(){Enabled=true,Type=WatermarkType.Text}).IsValid);Assert.False(WatermarkValidator.Validate(new(){Enabled=true,Type=WatermarkType.Image,ImagePath="https://example.com/a.png"}).IsValid);Assert.False(WatermarkValidator.Validate(new(){Enabled=true,Type=WatermarkType.Text,Text="x",Opacity=2}).IsValid);}
+    [Fact] public void History_retention_is_bounded_and_newest_first(){var now=DateTimeOffset.UtcNow;var values=Enumerable.Range(0,5).Select(i=>new ConversionHistoryEntry{SourceName="x",Timestamp=now.AddDays(-i)});var kept=HistoryRetention.Apply(values,new(){MaximumEntries=2,RetentionDays=3},now);Assert.Equal(2,kept.Count);Assert.True(kept[0].Timestamp>kept[1].Timestamp);}
+    [Fact] public void Comparison_availability_requires_successful_existing_result_state(){var j=new ConversionJob{SourcePath="a",Status=ConversionStatus.Completed,DestinationPath="b"};Assert.True(ComparisonState.CanCompare(j));j.Status=ConversionStatus.Failed;Assert.False(ComparisonState.CanCompare(j));}
+    [Fact] public void Comparison_zoom_and_pan_are_synchronized(){var s=new ComparisonState{IsAvailable=true}.Synchronize(2,10,20);Assert.Equal((2d,10d,20d),(s.Zoom,s.PanX,s.PanY));}
+    [Fact] public void Portable_path_prefers_marker_only_when_writable(){Assert.Equal(Path.Combine("app","Data"),PortablePathSelector.SelectDataDirectory("app","profile",true,_=>true));Assert.Equal("profile",PortablePathSelector.SelectDataDirectory("app","profile",true,_=>false));}
+    private static RenameItem Item(string name,Guid id)=>new(id,Path.Combine("C:\\input",name),ImageFormat.Jpeg,100,50,"Balanced");
+}

@@ -1,5 +1,9 @@
 # Architecture
 
+## Phase 8
+
+Core owns preset/rename/crop/watermark/history/comparison models and pure validation/planning. Infrastructure owns safe preset JSON, SQLite history, bounded NetVips previews, transforms/watermark rendering and portable filesystem paths. App consumes only abstractions. Final processing order is orientation normalization, RAW/SVG preparation, user rotation/flip, crop, resize, watermark, encode and verification. History is best-effort and cannot fail a conversion.
+
 Phase 7 keeps validation, unit conversion, search/candidate selection and dimension-reduction decisions in Core. Infrastructure owns NetVips trial encoding, measurement, unique temporary paths and cleanup. WPF binds only to Core settings/results and abstractions.
 
 ## Solution Layers

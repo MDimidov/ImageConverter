@@ -1,5 +1,7 @@
 # Camera RAW support (Phase 6)
 
+Phase 8 applies rotation/crop/watermark only to the derived preview/developed raster. RAW files are never renamed, replaced or used as watermark sources implicitly. Comparison labels embedded-preview use. RAW preparation still occurs once before target-size trials.
+
 Image Converter accepts Nikon `.nef` and Canon `.cr2` as input-only formats. Detection is content based: CR2 requires a TIFF header and the CR2 marker; NEF requires a TIFF header plus Nikon identity data. Ordinary TIFF and renamed JPEG files are not treated as RAW.
 
 ## Backend and packaging

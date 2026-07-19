@@ -95,16 +95,20 @@ public sealed class SafeFileReplacementServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Cross_extension_replacement_is_rejected()
+    public async Task Cross_extension_replacement_moves_verified_output_then_removes_original()
     {
         var original = WriteFile("photo.png", "original");
         var converted = WriteFile("converted.jpg", "new-content");
 
         var result = await _service.ReplaceAsync(original, converted, Policy(), CancellationToken.None);
 
-        Assert.False(result.Success);
-        Assert.Equal(ReplacementDecision.RejectedUnsafePath, result.Decision);
-        Assert.Equal("original", await File.ReadAllTextAsync(original));
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(ReplacementDecision.Replaced, result.Decision);
+        Assert.False(File.Exists(original));
+        Assert.NotNull(result.FinalPath);
+        Assert.Equal("new-content", await File.ReadAllTextAsync(result.FinalPath!));
+        Assert.NotNull(result.BackupPath);
+        Assert.Equal("original", await File.ReadAllTextAsync(result.BackupPath!));
     }
 
     [Fact]

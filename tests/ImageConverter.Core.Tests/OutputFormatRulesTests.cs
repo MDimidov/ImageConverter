@@ -6,10 +6,10 @@ namespace ImageConverter.Core.Tests;
 public sealed class OutputFormatRulesTests
 {
     [Fact]
-    public void New_conversion_models_default_to_jpeg()
+    public void App_defaults_to_webp_while_standalone_conversion_model_remains_jpeg_safe_default()
     {
         Assert.Equal(ImageFormat.Jpeg, new ImageConverter.Core.Models.ConversionSettings().OutputFormat);
-        Assert.Equal(ImageFormat.Jpeg, ImageConverter.Core.Models.AppSettings.Default.Conversion.DefaultOutputFormat);
+        Assert.Equal(ImageFormat.WebP, ImageConverter.Core.Models.AppSettings.Default.Conversion.DefaultOutputFormat);
     }
 
     [Fact]

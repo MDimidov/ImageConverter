@@ -1,5 +1,7 @@
 # Safe Original File Replacement
 
+Phase 8 presets, batch rename, transforms and watermarking do not weaken replacement. Imported destructive settings still require explicit confirmation. For cross-format replacement, the verified smaller output is moved beside the source under a conflict-safe name, verified again, and only then is the old source deleted. Backup completes first when enabled. RAW sources are never renamed or replaced.
+
 Phase 3 adds optional original replacement for JPEG, PNG, WebP, and TIFF.
 
 Replacement is disabled by default. Enabling it requires explicit confirmation before the batch starts.
@@ -29,7 +31,6 @@ Rejected in this phase:
 - HEIF-to-HEIC or HEIC-to-HEIF replacement;
 - GIF or animated inputs;
 - unsupported formats;
-- cross-format or cross-extension replacement;
 - transparent input converted to JPEG unless transparency loss is explicitly allowed;
 - any output that cannot be verified.
 

@@ -22,9 +22,13 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IImageConversionService _imageConversionService;
     private readonly IImageCodecCapabilityService _codecCapabilityService;
     private readonly IRawCapabilityService _rawCapabilityService;
+    private readonly IPresetStore _presetStore;
+    private readonly IConversionHistoryStore _historyStore;
+    private readonly IComparisonPreviewService _comparisonPreviewService;
     private readonly ILogger<MainWindowViewModel> _logger;
     private CancellationTokenSource? _scanCancellationTokenSource;
     private CancellationTokenSource? _conversionCancellationTokenSource;
+    private HistoryOptions _historyOptions = new();
 
     public MainWindowViewModel(
         IFileDialogService fileDialogService,
@@ -33,6 +37,9 @@ public partial class MainWindowViewModel : ObservableObject
         IImageConversionService imageConversionService,
         IImageCodecCapabilityService codecCapabilityService,
         IRawCapabilityService rawCapabilityService,
+        IPresetStore presetStore,
+        IConversionHistoryStore historyStore,
+        IComparisonPreviewService comparisonPreviewService,
         ILogger<MainWindowViewModel> logger)
     {
         _fileDialogService = fileDialogService;
@@ -41,6 +48,9 @@ public partial class MainWindowViewModel : ObservableObject
         _imageConversionService = imageConversionService;
         _codecCapabilityService = codecCapabilityService;
         _rawCapabilityService = rawCapabilityService;
+        _presetStore = presetStore;
+        _historyStore = historyStore;
+        _comparisonPreviewService = comparisonPreviewService;
         _logger = logger;
 
         Presets = new ObservableCollection<ConversionPreset>(DefaultPresets.All);
@@ -114,15 +124,32 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty] private bool _rawNoiseReduction;
     [ObservableProperty] private RawDemosaicQuality _selectedRawDemosaicQuality = RawDemosaicQuality.Balanced;
     [ObservableProperty] private string _rawDiagnostics = string.Empty;
+    [ObservableProperty] private RotationMode _selectedRotation;
+    [ObservableProperty] private FlipMode _selectedFlip;
+    [ObservableProperty] private bool _cropEnabled;
+    [ObservableProperty] private double _cropX;
+    [ObservableProperty] private double _cropY;
+    [ObservableProperty] private double _cropWidth = 1;
+    [ObservableProperty] private double _cropHeight = 1;
+    [ObservableProperty] private bool _watermarkEnabled;
+    [ObservableProperty] private WatermarkType _selectedWatermarkType;
+    [ObservableProperty] private string _watermarkText = string.Empty;
+    [ObservableProperty] private string? _watermarkImagePath;
+    [ObservableProperty] private double _watermarkOpacity = .5;
+    [ObservableProperty] private bool _batchRenameEnabled;
+    [ObservableProperty] private string _batchRenameTemplate = "{name}_converted";
+    public ObservableCollection<RotationMode> RotationModes { get; } = new(Enum.GetValues<RotationMode>());
+    public ObservableCollection<FlipMode> FlipModes { get; } = new(Enum.GetValues<FlipMode>());
+    public ObservableCollection<WatermarkType> WatermarkTypes { get; } = new(Enum.GetValues<WatermarkType>());
     public bool HasRawFiles => Files.Any(file => OutputFormatRules.IsRaw(file.SourceFormat));
 
     public bool HasSvgFiles => Files.Any(file => file.SourceFormat == ImageFormat.Svg);
 
     public bool HasAnimatedFiles => Files.Any(file => file.Job.IsAnimated || file.SourceFormat is ImageFormat.Gif or ImageFormat.WebP);
 
-    [ObservableProperty] private AnimationPolicy _selectedAnimationPolicy = AnimationPolicy.Reject;
+    [ObservableProperty] private AnimationPolicy _selectedAnimationPolicy = AnimationPolicy.KeepAnimation;
 
-    [ObservableProperty] private ImageFormat _selectedFrameExportFormat = ImageFormat.Png;
+    [ObservableProperty] private ImageFormat _selectedFrameExportFormat = ImageFormat.WebP;
 
     [ObservableProperty] private bool _allowAnimationLoss;
 
@@ -211,6 +238,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     public double OverallProgress => Statistics.ProgressPercentage;
 
+    public string SuccessfulOutputSizeText => $"Successful output size: {FormatBytes(Statistics.TotalBytesAfter)}";
+
     public string OverallProgressColor => Statistics.VisualState switch
     {
         BatchVisualState.Failed => "#D92D20",
@@ -218,7 +247,7 @@ public partial class MainWindowViewModel : ObservableObject
         _ => "#16A34A"
     };
 
-    public Task InitializeAsync(AppSettings settings, CancellationToken cancellationToken)
+    public async Task InitializeAsync(AppSettings settings, CancellationToken cancellationToken)
     {
         SelectedOutputMode = settings.Conversion.DefaultOutputMode;
         SelectedOutputFormat = OutputFormatRules.ResolveUnsupportedOutputFormat(
@@ -259,9 +288,25 @@ public partial class MainWindowViewModel : ObservableObject
         MaximumOptimizationAttempts = settings.Optimization.MaximumAttempts;
         AllowOptimizationDimensionReduction = settings.Optimization.AllowDimensionReduction;
         MinimumOptimizationLongEdge = settings.Optimization.MinimumLongEdgePixels;
+        _historyOptions = settings.History.Sanitize();
+        var userPresets = await _presetStore.LoadAsync(cancellationToken);
+        foreach (var preset in userPresets.Where(x => !PresetValidator.HasDuplicateName(Presets, x.Name))) Presets.Add(preset);
+        try { await _historyStore.InitializeAsync(cancellationToken); } catch (Exception exception) { _logger.LogWarning(exception, "History database is unavailable; conversions will continue."); }
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.CompletedTask;
     }
+
+    [RelayCommand] private async Task DuplicatePresetAsync()
+    {
+        var source=SelectedPreset??DefaultPresets.GetByName("balanced");var name=source.DisplayName+" Copy";for(var i=2;PresetValidator.HasDuplicateName(Presets,name);i++)name=source.DisplayName+$" Copy {i}";
+        var settings=CreateCurrentConversionSettings();var preset=new ConversionPreset{Id=Guid.NewGuid(),Name=name,DisplayName=name,Description=source.Description,IsBuiltIn=false,SchemaVersion=1,Quality=settings.Quality,Resize=settings.Resize,MetadataPolicy=settings.MetadataPolicy,Settings=settings};Presets.Add(preset);SelectedPreset=preset;await SaveUserPresetsAsync();
+    }
+    [RelayCommand] private async Task DeletePresetAsync(){if(SelectedPreset is null||SelectedPreset.IsBuiltIn)return;var old=SelectedPreset;Presets.Remove(old);SelectedPreset=DefaultPresets.GetByName("balanced");await SaveUserPresetsAsync();}
+    [RelayCommand] private async Task ExportPresetAsync(){if(SelectedPreset is null)return;var path=_fileDialogService.SaveJsonFile("ImageConverter-preset.json");if(path is null)return;await _presetStore.ExportAsync(path,[SelectedPreset],CancellationToken.None);OverallStatus="Preset exported.";}
+    [RelayCommand] private async Task ImportPresetAsync(){var path=_fileDialogService.PickJsonFile();if(path is null)return;try{var merged=await _presetStore.ImportAsync(path,PresetConflictResolution.ImportAsCopy,Presets,CancellationToken.None);Presets.Clear();foreach(var p in merged)Presets.Add(p);await SaveUserPresetsAsync();OverallStatus="Preset imported as a safe copy.";}catch(Exception ex){_logger.LogWarning(ex,"Preset import rejected.");OverallStatus="Preset import rejected: invalid or unsupported file.";}}
+    [RelayCommand] private async Task ClearHistoryAsync(){await _historyStore.ClearAsync(CancellationToken.None);OverallStatus="Conversion history cleared.";}
+    [RelayCommand] private async Task ExportHistoryAsync(){var path=_fileDialogService.SaveCsvFile("ImageConverter-history.csv");if(path is null)return;await _historyStore.ExportCsvAsync(path,new(),CancellationToken.None);OverallStatus="Conversion history exported.";}
+    [RelayCommand] private async Task CompareAsync(FileItemViewModel? file){if(file is null||!ComparisonState.CanCompare(file.Job))return;try{using var preview=await _comparisonPreviewService.CreateAsync(new(){SourcePath=file.FullPath,OutputPath=file.OutputPath!,RawEmbeddedPreview=file.Job.IsRaw,StaticAnimationFrame=file.Job.IsAnimated},CancellationToken.None);OverallStatus=$"Comparison ready: source {preview.SourceDimensions.Width}x{preview.SourceDimensions.Height}, output {preview.OutputDimensions.Width}x{preview.OutputDimensions.Height}.";}catch(Exception ex){_logger.LogWarning(ex,"Comparison preview failure.");OverallStatus="Comparison preview could not be loaded.";}}
+    private Task SaveUserPresetsAsync()=>_presetStore.SaveAsync(Presets.Where(x=>!x.IsBuiltIn).ToList(),CancellationToken.None);
 
     [RelayCommand]
     private async Task AddFilesAsync()
@@ -539,6 +584,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(SkippedCount));
         OnPropertyChanged(nameof(OverallProgress));
         OnPropertyChanged(nameof(OverallProgressColor));
+        OnPropertyChanged(nameof(SuccessfulOutputSizeText));
         OnPropertyChanged(nameof(HasRawFiles));
         OnPropertyChanged(nameof(HasSvgFiles));
         OnPropertyChanged(nameof(HasAnimatedFiles));
@@ -570,6 +616,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     private async Task ConvertFileAsync(FileItemViewModel file, CancellationToken cancellationToken)
     {
+        var started = System.Diagnostics.Stopwatch.StartNew();
         var progress = new ImmediateProgress<ConversionProgress>(update =>
         {
             RunOnUiThread(() =>
@@ -626,6 +673,7 @@ public partial class MainWindowViewModel : ObservableObject
                     file.Job.WarningOrError = result.ErrorMessage ?? result.ErrorCode ?? "Conversion failed.";
                 }
             });
+            await RecordHistoryAsync(file, result, started.ElapsedMilliseconds, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -659,22 +707,7 @@ public partial class MainWindowViewModel : ObservableObject
         var preset = SelectedPreset ?? DefaultPresets.GetByName("balanced");
         foreach (var file in Files)
         {
-            file.Job.Settings = new ConversionSettings
-            {
-                OutputMode = SelectedOutputMode,
-                OutputFormat = SelectedOutputFormat,
-                PresetName = preset.Name,
-                Quality = preset.Quality,
-                MetadataPolicy = preset.MetadataPolicy,
-                Resize = preset.Resize,
-                SvgRasterization = CreateSvgRasterizationSettings(),
-                ReplacementPolicy = CreateReplacementPolicy()
-                ,AnimationPolicy = SelectedAnimationPolicy
-                ,FrameExportFormat = SelectedFrameExportFormat
-                ,RawDevelopment = CreateRawDevelopmentSettings()
-                ,OptimizationMode = SelectedOptimizationMode
-                ,TargetFileSize = CreateTargetFileSizeSettings()
-            };
+            file.Job.Settings = CreateCurrentConversionSettings();
 
             file.Job.OutputFormat = OutputFormatRules.ResolveOutputFormat(
                 SelectedOutputMode,
@@ -685,6 +718,28 @@ public partial class MainWindowViewModel : ObservableObject
             file.Job.AnimationPolicy = SelectedAnimationPolicy;
             file.RefreshResultProperties();
         }
+        if(BatchRenameEnabled)
+        {
+            var settings=new BatchRenameSettings{Enabled=true,Template=BatchRenameTemplate};
+            foreach(var group in Files.GroupBy(f=>Path.Combine(Path.GetDirectoryName(f.FullPath)!,"Converted"),StringComparer.OrdinalIgnoreCase))
+            {
+                var inputs=group.Select(f=>new RenameItem(f.Job.Id,f.FullPath,f.Job.OutputFormat,f.Width??1,f.Height??1,preset.DisplayName));
+                var plan=new BatchRenamePlanner().Plan(inputs,settings,group.Key,DateTimeOffset.Now);
+                if(!plan.Success){OverallStatus=plan.ErrorMessage??"Invalid rename template.";continue;}
+                foreach(var item in plan.Items){var file=Files.First(f=>f.Job.Id==item.JobId);file.Job.DestinationPath=item.FullPath;}
+            }
+        }
+    }
+
+    private ConversionSettings CreateCurrentConversionSettings()
+    {
+        var preset=SelectedPreset??DefaultPresets.GetByName("balanced");
+        return new ConversionSettings{OutputMode=SelectedOutputMode,OutputFormat=SelectedOutputFormat,PresetName=preset.Name,Quality=preset.Quality,MetadataPolicy=preset.MetadataPolicy,Resize=preset.Resize,SvgRasterization=CreateSvgRasterizationSettings(),ReplacementPolicy=CreateReplacementPolicy(),AnimationPolicy=SelectedAnimationPolicy,FrameExportFormat=SelectedFrameExportFormat,RawDevelopment=CreateRawDevelopmentSettings(),OptimizationMode=SelectedOptimizationMode,TargetFileSize=CreateTargetFileSizeSettings(),Transform=new TransformSettings{Rotation=SelectedRotation,Flip=SelectedFlip,CropMode=CropEnabled?CropMode.CustomRectangle:CropMode.None,Crop=new CropRectangle{X=CropX,Y=CropY,Width=CropWidth,Height=CropHeight}},Watermark=new WatermarkSettings{Enabled=WatermarkEnabled,Type=SelectedWatermarkType,Text=WatermarkText,ImagePath=WatermarkImagePath,Opacity=WatermarkOpacity},BatchRename=new BatchRenameSettings{Enabled=BatchRenameEnabled,Template=BatchRenameTemplate}};
+    }
+
+    private async Task RecordHistoryAsync(FileItemViewModel file, ConversionResult result, long durationMs, CancellationToken token)
+    {
+        try{await _historyStore.AddAsync(new ConversionHistoryEntry{JobId=file.Job.Id,SourceName=file.FileName,SourcePath=file.FullPath,SourceFormat=file.SourceFormat,OutputPath=result.OutputPath,OutputFormat=file.Job.OutputFormat,SourceSizeBytes=file.SourceSizeBytes,OutputSizeBytes=result.OutputSizeBytes,ReductionPercentage=result.ReductionPercentage,PresetName=file.Job.AssignedPreset,OptimizationMode=file.Job.Settings.OptimizationMode,FinalQuality=result.Optimization?.FinalQuality??file.Job.Settings.Quality,FinalWidth=result.OutputWidth,FinalHeight=result.OutputHeight,Status=result.Success?(result.Warnings.Count>0?ConversionStatus.CompletedWithWarning:ConversionStatus.Completed):result.ErrorCode=="cancelled"?ConversionStatus.Cancelled:ConversionStatus.Failed,Warnings=result.Warnings.Count==0?null:string.Join("; ",result.Warnings),FailureCode=result.ErrorCode,DurationMilliseconds=durationMs,ReplacementOccurred=result.ReplacementPerformed,BackupOccurred=result.BackupPath is not null},_historyOptions,token);}catch(Exception ex){_logger.LogWarning(ex,"History record failed; conversion result is retained.");}
     }
 
     private void ResetExecutionDataForRunnableFiles()
@@ -722,7 +777,14 @@ public partial class MainWindowViewModel : ObservableObject
             ? string.Empty
             : $" ({statistics.CompletedWithWarnings} with warnings)";
 
-        return $"Done. Completed {statistics.Completed}{warningText}, skipped {statistics.Skipped}, unsupported {statistics.Unsupported}, failed {statistics.Failed}, cancelled {statistics.Cancelled}.";
+        return $"Done. Completed {statistics.Completed}{warningText}, skipped {statistics.Skipped}, unsupported {statistics.Unsupported}, failed {statistics.Failed}, cancelled {statistics.Cancelled}. Successful output size: {FormatBytes(statistics.TotalBytesAfter)}.";
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        var value=(double)Math.Max(0,bytes);var unit=0;while(value>=1024&&unit<units.Length-1){value/=1024;unit++;}
+        return $"{value:0.##} {units[unit]}";
     }
 
     private ReplacementPolicy CreateReplacementPolicy() => new()

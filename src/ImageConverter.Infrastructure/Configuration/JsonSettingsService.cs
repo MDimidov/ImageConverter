@@ -19,7 +19,12 @@ public sealed class JsonSettingsService : ISettingsService
     private readonly string _settingsPath;
 
     public JsonSettingsService(ILogger<JsonSettingsService> logger)
-        : this(logger, null)
+        : this(logger, (string?)null)
+    {
+    }
+
+    public JsonSettingsService(ILogger<JsonSettingsService> logger, IApplicationPaths paths)
+        : this(logger, paths.SettingsPath)
     {
     }
 
@@ -140,6 +145,7 @@ public sealed class JsonSettingsService : ISettingsService
                 ExternalProcessTimeoutSeconds = settings.Raw.ToLimits().ExternalProcessTimeoutSeconds
             },
             Optimization = SanitizeOptimization(settings.Optimization)
+            ,History = settings.History.Sanitize()
         };
     }
 

@@ -274,29 +274,35 @@ public sealed class NetVipsImageConversionServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Cross_format_replacement_is_rejected_but_conversion_succeeds()
+    public async Task Cross_format_replacement_replaces_source_after_verification_and_backup()
     {
         var source = Path.Combine(_directory, "replace-cross-format.png");
-        SaveTestImage(source, ImageFormat.Png, withAlpha: false, width: 40, height: 30);
+        using (var noise = Image.Gaussnoise(800, 600, mean: 128, sigma: 40))
+        using (var rgb = noise.Bandjoin([noise, noise]).Copy(interpretation: Enums.Interpretation.Srgb))
+        {
+            rgb.Pngsave(source, compression: 1);
+        }
         var originalBytes = await File.ReadAllBytesAsync(source);
         var service = CreateReplacementService();
         var job = CreateJob(source, ImageFormat.Png, ImageFormat.Jpeg);
         job.Settings.ReplacementPolicy = new ReplacementPolicy
         {
             ReplaceOriginal = true,
-            ReplaceOnlyIfSmaller = false,
+            ReplaceOnlyIfSmaller = true,
             CreateBackup = true
         };
 
         var result = await service.ConvertAsync(job, null, CancellationToken.None);
 
         Assert.True(result.Success, result.ErrorMessage);
-        Assert.False(result.ReplacementPerformed);
-        Assert.Equal(ReplacementDecision.RejectedUnsafePath, result.ReplacementDecision);
-        Assert.Contains(result.Warnings, warning => warning.Contains("RejectedUnsafePath", StringComparison.Ordinal));
+        Assert.True(result.ReplacementPerformed, result.ReplacementMessage);
+        Assert.Equal(ReplacementDecision.Replaced, result.ReplacementDecision);
         Assert.NotNull(result.OutputPath);
         Assert.True(File.Exists(result.OutputPath));
-        Assert.Equal(originalBytes, await File.ReadAllBytesAsync(source));
+        Assert.Equal(".jpg", Path.GetExtension(result.OutputPath));
+        Assert.False(File.Exists(source));
+        Assert.NotNull(result.BackupPath);
+        Assert.Equal(originalBytes, await File.ReadAllBytesAsync(result.BackupPath!));
     }
 
     [Fact]
@@ -357,6 +363,24 @@ public sealed class NetVipsImageConversionServiceTests : IDisposable
         {
             File.SetAttributes(source, File.GetAttributes(source) & ~FileAttributes.ReadOnly);
         }
+    }
+
+    [Fact]
+    public async Task Phase8_rotation_crop_and_source_safety_work_end_to_end()
+    {
+        var source=Path.Combine(_directory,"phase8-transform.jpg");SaveTestImage(source,ImageFormat.Jpeg,false,120,80);var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(source)));var job=CreateJob(source,ImageFormat.Jpeg,ImageFormat.Png);job.Settings.Transform=new TransformSettings{Rotation=RotationMode.Clockwise90,CropMode=CropMode.CustomRectangle,Crop=new CropRectangle{X=0,Y=0,Width=.5,Height=1}};var result=await _service.ConvertAsync(job,null,CancellationToken.None);Assert.True(result.Success,result.ErrorMessage);Assert.Equal(40,result.OutputWidth);Assert.Equal(120,result.OutputHeight);Assert.Equal(hash,Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(source))));
+    }
+
+    [Fact]
+    public async Task Phase8_png_image_watermark_preserves_conversion_and_source()
+    {
+        var source=Path.Combine(_directory,"phase8-source.png");var mark=Path.Combine(_directory,"mark.png");SaveTestImage(source,ImageFormat.Png,true,160,100);SaveTestImage(mark,ImageFormat.Png,true,20,10);var original=await File.ReadAllBytesAsync(source);var job=CreateJob(source,ImageFormat.Png,ImageFormat.Png);job.Settings.Watermark=new WatermarkSettings{Enabled=true,Type=WatermarkType.Image,ImagePath=mark,Opacity=.7,ImageScalePercentage=25};var result=await _service.ConvertAsync(job,null,CancellationToken.None);Assert.True(result.Success,result.ErrorMessage);Assert.Equal(original,await File.ReadAllBytesAsync(source));Assert.True(new FileInfo(result.OutputPath!).Length>0);
+    }
+
+    [Fact]
+    public async Task Phase8_text_watermark_supports_unicode()
+    {
+        var source=Path.Combine(_directory,"phase8-text.png");SaveTestImage(source,ImageFormat.Png,false,240,120);var job=CreateJob(source,ImageFormat.Png,ImageFormat.Png);job.Settings.Watermark=new WatermarkSettings{Enabled=true,Type=WatermarkType.Text,Text="Снимка ✓",FontSize=18,Opacity=.8};var result=await _service.ConvertAsync(job,null,CancellationToken.None);Assert.True(result.Success,result.ErrorMessage);
     }
 
     public void Dispose()

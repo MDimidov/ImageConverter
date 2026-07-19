@@ -1,5 +1,7 @@
 # Supported Formats
 
+Phase 8 does not add formats. Existing JPEG, PNG, WebP, TIFF, capability-gated HEIC, SVG raster input, GIF/animated WebP and NEF/CR2 behavior is preserved. Rotation/crop/watermark apply to supported raster-derived output; PNG is the only image-watermark input currently accepted.
+
 ## Current Phase 7 Scope
 
 Supported input extensions:
@@ -54,7 +56,7 @@ photo_converted_2.webp
 
 The final output path is verified not to match the source path. Originals are not modified by the normal conversion workflow.
 
-When the user explicitly enables and confirms original replacement, only same-format/same-extension JPEG, PNG, WebP, and TIFF replacement is considered. The converted output must be verified, policy checks must pass, and backup must succeed when enabled. Cross-format replacement such as PNG to JPEG is rejected in Phase 3 and the converted output remains in `Converted`.
+When the user explicitly enables and confirms original replacement, the converted output must be verified, size/loss policies must pass, and backup must succeed when enabled. Same-extension replacement remains atomic. Cross-format replacement places the verified new format beside the source and deletes the old source only after the final move and verification succeed.
 
 ## Metadata and Codec Limitations
 

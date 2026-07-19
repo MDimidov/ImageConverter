@@ -1,5 +1,7 @@
 # Advanced optimization and target file size (Phase 7)
 
+Phase 8 prepares orientation/rotation/crop once and includes the same watermark in every target-size trial. Hard Limit remains based on the verified final file and is never weakened by presets, rename or history behavior.
+
 Phase 7 adds an explicit mode alongside unchanged fixed-quality presets. Target-size mode supports static JPEG and WebP. HEIC participates only when the packaged encoder probe reports encoding support; the current package reports it unavailable. PNG, TIFF, GIF and animated output are deliberately unsupported because this runtime has no tested predictable lossy size control for them.
 
 Sizes use binary units: 1 KB = 1,024 bytes and 1 MB = 1,048,576 bytes. Valid targets are 10 KB through 2 GB. Settings are sanitized on load and checked overflow conversion is used.

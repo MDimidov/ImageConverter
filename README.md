@@ -77,3 +77,8 @@ Run the standard toolchain from the solution root:
 - `dotnet restore ImageConverter.sln`
 - `dotnet build ImageConverter.sln`
 - `dotnet test ImageConverter.sln`
+# Phase 8 productization
+
+Image Converter now includes user presets with safe JSON import/export, local bounded conversion history, bounded before/after previews, deterministic output-only batch rename, rotation/crop, optional text/PNG watermarking, a self-contained portable Windows x64 build and an Inno Setup per-user installer definition. See `docs/manual-phase8-tests.md` for release validation.
+
+Build portable output with `scripts/publish-portable.ps1`; build the installer with `scripts/build-installer.ps1` when Inno Setup 6 is installed. No telemetry, cloud processing, automatic updates, context-menu integration or source renaming is performed.

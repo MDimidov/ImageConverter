@@ -33,4 +33,10 @@ public sealed class ConversionSettings
     public OptimizationMode OptimizationMode { get; set; } = OptimizationMode.FixedQuality;
 
     public TargetFileSizeSettings TargetFileSize { get; set; } = new();
+
+    public TransformSettings Transform { get; set; } = new();
+
+    public WatermarkSettings Watermark { get; set; } = new();
+
+    public BatchRenameSettings BatchRename { get; set; } = new();
 }

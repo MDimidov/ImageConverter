@@ -20,6 +20,8 @@ public sealed class AppSettings
 
     public OptimizationSettings Optimization { get; init; } = new();
 
+    public HistoryOptions History { get; init; } = new();
+
     public static AppSettings Default => new();
 }
 
@@ -77,8 +79,8 @@ public sealed class RawSettings
 
 public sealed class AnimationSettings
 {
-    public AnimationPolicy DefaultPolicy { get; init; } = AnimationPolicy.ExportFrames;
-    public ImageFormat DefaultFrameExportFormat { get; init; } = ImageFormat.Jpeg;
+    public AnimationPolicy DefaultPolicy { get; init; } = AnimationPolicy.KeepAnimation;
+    public ImageFormat DefaultFrameExportFormat { get; init; } = ImageFormat.WebP;
     public int MaximumFrameCount { get; init; } = 1000;
     public long MaximumTotalFramePixels { get; init; } = 500_000_000;
 }
@@ -138,7 +140,7 @@ public sealed class ConversionDefaults
 
     public OutputMode DefaultOutputMode { get; init; } = OutputMode.OneFormatForAll;
 
-    public ImageFormat DefaultOutputFormat { get; init; } = ImageFormat.Jpeg;
+    public ImageFormat DefaultOutputFormat { get; init; } = ImageFormat.WebP;
 
     public bool RecursiveFolderScanning { get; init; }
 }

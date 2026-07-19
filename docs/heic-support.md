@@ -1,5 +1,7 @@
 # HEIC and HEIF Support
 
+Phase 8 leaves capability-gated HEIC behavior unchanged. Transforms and watermarks run only after successful packaged decode and before the existing verified encoder; no global codec fallback is introduced.
+
 Phase 5 does not implement animated HEIC/HEIF. HEIC may be used only as a static first-frame or frame-export target when the existing encoder probe succeeds.
 
 HEIC and HEIF are detected from ISO BMFF `ftyp` brands, not only from file extensions. Recognized brands include `heic`, `heix`, `hevc`, `hevx`, `heim`, `heis`, `mif1`, and `msf1`; generic MP4/BMFF files are rejected.
