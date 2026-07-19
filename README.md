@@ -1,12 +1,12 @@
 # Image Converter
 
-Phase 6 adds Nikon NEF and Canon CR2 input, embedded-preview and full-sensor development through packaged LibRaw 0.22.2, explicit fallback, runtime diagnostics, bounded processing, and unconditional RAW source protection. See [Camera RAW support](docs/raw-support.md).
+Phase 7 adds bounded target-file-size optimization for static JPEG and WebP with Best Effort/Hard Limit policies and explicit optional dimension reduction. See [Advanced optimization](docs/advanced-optimization.md).
 
 Windows desktop batch image converter built with C#, .NET 10, WPF, MVVM, dependency injection, Serilog, xUnit, and NetVips.
 
 ## Current Status
 
-This repository implements Phases 1 through 6, including standard raster conversion, safe replacement, HEIC/SVG, animation, and NEF/CR2 RAW support:
+This repository implements Phases 1 through 7, including standard raster conversion, safe replacement, HEIC/SVG, animation, NEF/CR2 RAW support, and advanced optimization:
 
 - layered solution structure across App, Core, Infrastructure, and tests;
 - signature-based source format detection for JPEG, PNG, WebP, and TIFF;

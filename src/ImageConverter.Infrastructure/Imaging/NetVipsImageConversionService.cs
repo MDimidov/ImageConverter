@@ -77,6 +77,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
         var stopwatch = Stopwatch.StartNew();
         string? tempPath = null;
         string? rawRasterPath = null;
+        OptimizationResult? optimizationResult = null;
 
         try
         {
@@ -110,6 +111,8 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 job.Settings.OutputMode,
                 job.OutputFormat,
                 detected.Format);
+
+            var targetEnabled = job.Settings.OptimizationMode == OptimizationMode.TargetFileSize && job.Settings.TargetFileSize.Enabled;
 
             if (!OutputFormatRules.IsSupportedOutputFormat(outputFormat, _codecCapabilityService.CanEncode(ImageFormat.Heic)))
             {
@@ -193,7 +196,16 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 return Fail(animationDecision.RejectionCode ?? "animation_policy_rejected", animationDecision.RejectionReason ?? "Animation policy rejected the conversion.");
             if (animationDecision.Warning is not null) warnings.Add(animationDecision.Warning);
             if (animationDecision.FrameExportRequired)
+            {
+                if (targetEnabled) return Fail("animated_output_incompatible", "Target-size optimization is not supported for frame export.");
                 return await ExportFramesAsync(job, detected.Format, animation, sourceInfo.Length, progress, cancellationToken);
+            }
+
+            if (targetEnabled)
+            {
+                var validation = TargetSizeValidator.Validate(new OptimizationRequest(outputFormat, expectedDimensions, job.Settings.TargetFileSize, animation.IsAnimated, job.Settings.AnimationPolicy, _codecCapabilityService.CanEncode(outputFormat)));
+                if (!validation.IsValid) return Fail(validation.FailureCode.ToString().ToLowerInvariant(), validation.Message ?? "Target-size settings are invalid.");
+            }
 
             tempPath = Path.Combine(Path.GetTempPath(), "ImageConverter", Guid.NewGuid().ToString("N") + outputFormat.GetExtension());
             Directory.CreateDirectory(Path.GetDirectoryName(tempPath)!);
@@ -216,11 +228,22 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                     warnings.Add(CreateTransparencyWarning(outputFormat));
                 }
 
-                using var resized = ResizeIfNeeded(oriented, sourceDimensions, expectedDimensions);
-                using var encodedImage = FlattenForJpegIfNeeded(resized, outputFormat, hasAlpha);
-
-                Report(progress, ConversionStatus.Encoding, "Encoding output.");
-                await Task.Run(() => Save(encodedImage, tempPath, outputFormat, job.Settings), cancellationToken);
+                if (targetEnabled)
+                {
+                    optimizationResult = await OptimizeAsync(oriented, sourceDimensions, expectedDimensions, outputFormat, job.Settings, tempPath, progress, cancellationToken);
+                    if (optimizationResult.FailureCode != OptimizationFailureCode.None)
+                        return Fail(optimizationResult.FailureCode.ToString().ToLowerInvariant(), "Target-size optimization could not produce an acceptable output.");
+                    expectedDimensions = optimizationResult.FinalDimensions;
+                    if (!optimizationResult.TargetAchieved) warnings.Add("The requested target size was not achieved; the closest safe result was retained.");
+                    if (optimizationResult.DimensionsReduced) warnings.Add("Image dimensions were reduced explicitly as allowed by the target-size settings.");
+                }
+                else
+                {
+                    using var resized = ResizeIfNeeded(oriented, sourceDimensions, expectedDimensions);
+                    using var encodedImage = FlattenForJpegIfNeeded(resized, outputFormat, hasAlpha);
+                    Report(progress, ConversionStatus.Encoding, "Encoding output.");
+                    await Task.Run(() => Save(encodedImage, tempPath, outputFormat, job.Settings), cancellationToken);
+                }
             }
 
             ReleaseNativeHandles();
@@ -244,6 +267,11 @@ public sealed class NetVipsImageConversionService : IImageConversionService
             tempPath = null;
 
             var outputInfo = new FileInfo(destinationPath);
+            if (targetEnabled && job.Settings.TargetFileSize.Policy == TargetSizePolicy.HardLimit && outputInfo.Length > job.Settings.TargetFileSize.TargetBytes)
+            {
+                File.Delete(destinationPath);
+                return Fail("finalfileexceedshardlimit", "The finalized output exceeds the selected hard limit and was removed.");
+            }
             var reduction = ConversionMath.CalculateReductionPercentage(sourceInfo.Length, outputInfo.Length);
             var replacementPolicy = job.Settings.ReplacementPolicy;
             var replacementDecision = ReplacementDecision.NotRequested;
@@ -382,6 +410,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 BackupPath = backupPath,
                 OriginalPath = job.SourcePath,
                 FinalPath = finalPath
+                ,Optimization = optimizationResult
             };
         }
         catch (OperationCanceledException)
@@ -438,6 +467,80 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 
         return image.Resize(expected.Width / (double)source.Width, vscale: expected.Height / (double)source.Height, kernel: Enums.Kernel.Lanczos3);
     }
+
+    private async Task<OptimizationResult> OptimizeAsync(Image prepared, ImageDimensions sourceDimensions, ImageDimensions initialDimensions, ImageFormat format, ConversionSettings conversion, string selectedPath, IProgress<ConversionProgress>? progress, CancellationToken token)
+    {
+        var started = Stopwatch.StartNew();
+        var settings = conversion.TargetFileSize.Sanitize();
+        var attempts = new List<OptimizationAttempt>();
+        var directory = Path.Combine(Path.GetTempPath(), "ImageConverter", "optimization", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var dimensions = initialDimensions;
+        var reduced = false;
+        try
+        {
+            ReportOptimization(progress, OptimizationStage.PreparingImage, 0, settings, null, dimensions, null, null, 0);
+            for (var stage = 0; stage <= settings.MaximumDimensionStages && attempts.Count < settings.MaximumTotalAttempts; stage++)
+            {
+                var low = settings.MinimumQuality;
+                var high = settings.MaximumQuality;
+                var perDimension = 0;
+                while (low <= high && perDimension < settings.MaximumAttempts && attempts.Count < settings.MaximumTotalAttempts)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (started.Elapsed >= TimeSpan.FromSeconds(settings.TimeoutSeconds))
+                        return Result(OptimizationFailureCode.OptimizationTimeout, null);
+                    var quality = OptimizationDecisionEngine.NextQuality(low, high);
+                    var number = attempts.Count + 1;
+                    var path = Path.Combine(directory, $"attempt-{number:D3}{format.GetExtension()}");
+                    ReportOptimization(progress, OptimizationStage.EncodingAttempt, number, settings, quality, dimensions, null, OptimizationDecisionEngine.SelectBest(attempts, settings.TargetBytes, settings.Policy)?.Bytes, stage);
+                    using (var resized = ResizeIfNeeded(prepared, sourceDimensions, dimensions))
+                    using (var flattened = FlattenForJpegIfNeeded(resized, format, resized.HasAlpha()))
+                    {
+                        var trialSettings = new ConversionSettings { Quality = quality, MetadataPolicy = conversion.MetadataPolicy };
+                        await Task.Run(() => Save(flattened, path, format, trialSettings), token);
+                    }
+                    var bytes = new FileInfo(path).Length;
+                    attempts.Add(new OptimizationAttempt(number, stage, quality, dimensions, bytes, path));
+                    ReportOptimization(progress, OptimizationStage.MeasuringAttempt, number, settings, quality, dimensions, bytes, OptimizationDecisionEngine.SelectBest(attempts, settings.TargetBytes, settings.Policy)?.Bytes, stage);
+                    perDimension++;
+                    if (bytes <= settings.TargetBytes) low = quality + 1; else high = quality - 1;
+                }
+
+                var compliant = OptimizationDecisionEngine.SelectBest(attempts.Where(a => a.DimensionStage == stage), settings.TargetBytes, TargetSizePolicy.HardLimit);
+                if (compliant is not null) break;
+                if (!settings.AllowDimensionReduction || stage == settings.MaximumDimensionStages) break;
+                var decision = OptimizationDecisionEngine.Reduce(dimensions, settings);
+                if (!decision.ShouldReduce) break;
+                dimensions = decision.Dimensions; reduced = true;
+                ReportOptimization(progress, OptimizationStage.ReducingDimensions, attempts.Count, settings, null, dimensions, null, null, stage + 1);
+            }
+
+            var best = OptimizationDecisionEngine.SelectBest(attempts, settings.TargetBytes, settings.Policy);
+            if (best is null) return Result(settings.Policy == TargetSizePolicy.HardLimit && attempts.Count > 0 ? OptimizationFailureCode.HardLimitNotAchievable : OptimizationFailureCode.NoValidCandidate, attempts.OrderBy(a => a.Bytes).ThenByDescending(a => a.Quality).FirstOrDefault());
+            if (settings.Policy == TargetSizePolicy.HardLimit && best.Bytes > settings.TargetBytes) return Result(OptimizationFailureCode.HardLimitNotAchievable, best);
+            ReportOptimization(progress, OptimizationStage.SelectingBestCandidate, attempts.Count, settings, best.Quality, best.Dimensions, best.Bytes, best.Bytes, best.DimensionStage);
+            File.Move(best.CandidatePath!, selectedPath);
+            return Result(OptimizationFailureCode.None, best);
+        }
+        finally
+        {
+            try { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Failed to clean optimization directory {Directory}.", directory); }
+        }
+
+        OptimizationResult Result(OptimizationFailureCode failure, OptimizationAttempt? best)
+        {
+            var achieved = best?.Bytes <= settings.TargetBytes;
+            var warningCodes = new List<OptimizationWarningCode>();
+            if (best is not null && !achieved) warningCodes.Add(OptimizationWarningCode.TargetNotAchieved);
+            if (reduced) warningCodes.Add(OptimizationWarningCode.DimensionsReduced);
+            return new OptimizationResult { TargetBytes=settings.TargetBytes, FinalBytes=best?.Bytes??0, TargetAchieved=achieved, HardLimitSatisfied=settings.Policy!=TargetSizePolicy.HardLimit||achieved, FinalQuality=best?.Quality, FinalDimensions=best?.Dimensions??initialDimensions, AttemptCount=attempts.Count, DimensionsReduced=reduced, OriginalDimensions=initialDimensions, BestCandidate=best, Attempts=attempts.Select(a=>a with { CandidatePath=null }).ToList(), WarningCodes=warningCodes, FailureCode=failure, Elapsed=started.Elapsed };
+        }
+    }
+
+    private static void ReportOptimization(IProgress<ConversionProgress>? progress, OptimizationStage stage, int attempt, TargetFileSizeSettings settings, int? quality, ImageDimensions dimensions, long? bytes, long? best, int dimensionStage) =>
+        progress?.Report(new ConversionProgress { Status = stage is OptimizationStage.Verifying ? ConversionStatus.Verifying : ConversionStatus.Encoding, Message = $"Optimization: {stage}.", OptimizationStage=stage, AttemptNumber=attempt, MaximumAttempts=settings.MaximumTotalAttempts, TrialQuality=quality, TrialDimensions=dimensions, TrialBytes=bytes, TargetBytes=settings.TargetBytes, BestCandidateBytes=best, DimensionStage=dimensionStage });
 
     private static Image FlattenForJpegIfNeeded(Image image, ImageFormat outputFormat, bool hasAlpha)
     {

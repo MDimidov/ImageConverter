@@ -22,6 +22,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -61,7 +62,31 @@
                       IsChecked="{Binding RecursiveFolderScanning}" />
         </Grid>
 
-        <Expander Grid.Row="2" Margin="0,0,0,16" Header="Safety and animation"
+        <Expander Grid.Row="2" Margin="0,0,0,16" Header="Advanced optimization">
+            <Border Padding="12" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6">
+                <StackPanel>
+                    <WrapPanel>
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Mode" />
+                        <ComboBox Width="150" Margin="0,0,16,0" ItemsSource="{Binding OptimizationModes}" SelectedItem="{Binding SelectedOptimizationMode}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Target" />
+                        <TextBox Width="80" Margin="0,0,6,0" Text="{Binding TargetSizeValue, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <ComboBox Width="70" Margin="0,0,16,0" ItemsSource="{Binding FileSizeUnits}" SelectedItem="{Binding SelectedFileSizeUnit}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <ComboBox Width="120" Margin="0,0,16,0" ItemsSource="{Binding TargetSizePolicies}" SelectedItem="{Binding SelectedTargetSizePolicy}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Quality" />
+                        <TextBox Width="45" Margin="0,0,4,0" Text="{Binding MinimumOptimizationQuality}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <TextBlock VerticalAlignment="Center" Text="–" />
+                        <TextBox Width="45" Margin="4,0,16,0" Text="{Binding MaximumOptimizationQuality}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <CheckBox Margin="0,0,16,0" Content="Allow dimension reduction" IsChecked="{Binding AllowOptimizationDimensionReduction}" IsEnabled="{Binding IsTargetSizeMode}" />
+                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Minimum long edge" />
+                        <TextBox Width="60" Text="{Binding MinimumOptimizationLongEdge}" IsEnabled="{Binding AllowOptimizationDimensionReduction}" />
+                    </WrapPanel>
+                    <TextBlock Margin="0,8,0,0" Text="{Binding TargetSizeSupportText}" />
+                    <TextBlock Margin="0,4,0,0" Text="Dimension reduction and metadata removal are never enabled automatically. Target mode is static-only." />
+                </StackPanel>
+            </Border>
+        </Expander>
+
+        <Expander Grid.Row="3" Margin="0,0,0,16" Header="Safety and animation"
                   IsExpanded="{Binding HasAnimatedFiles, Mode=OneWay}">
         <Border Padding="12"
                 BorderBrush="#B42318" BorderThickness="1" CornerRadius="6">
@@ -95,7 +120,7 @@
         </Border>
         </Expander>
 
-        <Expander Grid.Row="3" Margin="0,0,0,16" Header="SVG rasterization and codec diagnostics"
+        <Expander Grid.Row="4" Margin="0,0,0,16" Header="SVG rasterization and codec diagnostics"
                   IsExpanded="{Binding HasSvgFiles, Mode=OneWay}">
         <Border Padding="12" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6">
             <Grid>
@@ -135,7 +160,7 @@
         </Border>
         </Expander>
 
-        <Expander Grid.Row="4" Margin="0,0,0,16" Header="Camera RAW (NEF / CR2)" IsExpanded="True"
+        <Expander Grid.Row="5" Margin="0,0,0,16" Header="Camera RAW (NEF / CR2)" IsExpanded="True"
                   Visibility="{Binding HasRawFiles, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Border Padding="12" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6">
                 <StackPanel>
@@ -159,7 +184,7 @@
             </Border>
         </Expander>
 
-        <Border Grid.Row="5"
+        <Border Grid.Row="6"
                 Padding="8"
                 BorderBrush="#D0D7DE"
                 BorderThickness="1"
@@ -213,7 +238,7 @@
             </DataGrid>
         </Border>
 
-        <Grid Grid.Row="6" Margin="0,16,0,0">
+        <Grid Grid.Row="7" Margin="0,16,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

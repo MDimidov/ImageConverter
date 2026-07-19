@@ -67,4 +67,6 @@ public sealed class ConversionJob
     public ReplacementDecision ReplacementDecision { get; set; } = ReplacementDecision.NotRequested;
 
     public string? WarningOrError { get; set; }
+
+    public OptimizationResult? Optimization { get; set; }
 }

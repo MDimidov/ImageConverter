@@ -17,4 +17,14 @@ public sealed class ConversionProgress
     public ImageDimensions? SourceDimensions { get; init; }
 
     public ImageDimensions? RasterDimensions { get; init; }
+
+    public OptimizationStage? OptimizationStage { get; init; }
+    public int? AttemptNumber { get; init; }
+    public int? MaximumAttempts { get; init; }
+    public int? TrialQuality { get; init; }
+    public ImageDimensions? TrialDimensions { get; init; }
+    public long? TrialBytes { get; init; }
+    public long? TargetBytes { get; init; }
+    public long? BestCandidateBytes { get; init; }
+    public int? DimensionStage { get; init; }
 }

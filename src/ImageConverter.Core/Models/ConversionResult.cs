@@ -48,6 +48,8 @@ public sealed class ConversionResult
 
     public string? FinalPath { get; init; }
 
+    public OptimizationResult? Optimization { get; init; }
+
     public static ConversionResult NotImplemented() => new()
     {
         Skipped = true,

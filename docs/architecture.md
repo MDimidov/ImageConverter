@@ -1,5 +1,7 @@
 # Architecture
 
+Phase 7 keeps validation, unit conversion, search/candidate selection and dimension-reduction decisions in Core. Infrastructure owns NetVips trial encoding, measurement, unique temporary paths and cleanup. WPF binds only to Core settings/results and abstractions.
+
 ## Solution Layers
 
 - `ImageConverter.App`

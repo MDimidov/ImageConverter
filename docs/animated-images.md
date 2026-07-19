@@ -18,3 +18,5 @@ libvips supplies composed page canvases, including GIF/WebP offsets, blend and d
 Safety limits default to 1,000 frames and 500 megapixels of total frame area. Frames are processed and disposed one at a time. ExportFrames never replaces the source. FirstFrameOnly replacement is rejected unless animation loss is explicitly enabled; same-format preserved animation still requires output/frame verification, normal policy checks, and backup success.
 
 Codec-dependent tests may skip only after a real runtime probe, and the skip message must name the missing animated capability.
+
+Phase 7 target-size optimization is static-only. KeepAnimation and ExportFrames are rejected; FirstFrameOnly may optimize only after the user explicitly selects that animation-loss policy.

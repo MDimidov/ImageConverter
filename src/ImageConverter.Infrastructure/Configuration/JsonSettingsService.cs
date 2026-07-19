@@ -1,5 +1,7 @@
 using System.Text.Json;
 using ImageConverter.Core.Enums;
+using ImageConverter.Core.Conversion;
+using ImageConverter.Core.Validation;
 using ImageConverter.Core.Interfaces;
 using ImageConverter.Core.Models;
 using Microsoft.Extensions.Logging;
@@ -136,7 +138,16 @@ public sealed class JsonSettingsService : ISettingsService
                 MaximumHeight = settings.Raw.ToLimits().MaximumHeight, MaximumMegapixels = settings.Raw.ToLimits().MaximumMegapixels,
                 MaximumConcurrentFullDevelopmentJobs = settings.Raw.ToLimits().MaximumConcurrentFullDevelopmentJobs,
                 ExternalProcessTimeoutSeconds = settings.Raw.ToLimits().ExternalProcessTimeoutSeconds
-            }
+            },
+            Optimization = SanitizeOptimization(settings.Optimization)
         };
+    }
+
+    private static OptimizationSettings SanitizeOptimization(OptimizationSettings? value)
+    {
+        var d = new OptimizationSettings();
+        if (value is null || !FileSizeUnits.TryToBytes(value.TargetValue, value.Unit, out var bytes) || bytes is < TargetSizeValidator.MinimumTargetBytes or > TargetSizeValidator.MaximumTargetBytes) return d;
+        var safe = new TargetFileSizeSettings { TargetBytes=bytes, MinimumQuality=value.MinimumQuality, MaximumQuality=value.MaximumQuality, MaximumAttempts=value.MaximumAttempts, AllowDimensionReduction=value.AllowDimensionReduction, MinimumLongEdgePixels=value.MinimumLongEdgePixels, DimensionReductionStep=value.DimensionReductionStep, MaximumDimensionStages=value.MaximumDimensionStages, MaximumTotalAttempts=value.MaximumTotalAttempts, TimeoutSeconds=value.TimeoutSeconds }.Sanitize();
+        return new OptimizationSettings { Mode=Enum.IsDefined(value.Mode)?value.Mode:d.Mode, TargetValue=value.TargetValue, Unit=Enum.IsDefined(value.Unit)?value.Unit:d.Unit, Policy=Enum.IsDefined(value.Policy)?value.Policy:d.Policy, MinimumQuality=safe.MinimumQuality, MaximumQuality=safe.MaximumQuality, MaximumAttempts=safe.MaximumAttempts, AllowDimensionReduction=safe.AllowDimensionReduction, MinimumLongEdgePixels=safe.MinimumLongEdgePixels, DimensionReductionStep=safe.DimensionReductionStep, MaximumDimensionStages=safe.MaximumDimensionStages, MaximumTotalAttempts=safe.MaximumTotalAttempts, MaximumConcurrentJobs=value.MaximumConcurrentJobs is >=1 and <=2?value.MaximumConcurrentJobs:d.MaximumConcurrentJobs, TimeoutSeconds=safe.TimeoutSeconds };
     }
 }

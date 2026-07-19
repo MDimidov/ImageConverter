@@ -13,7 +13,14 @@ public sealed record BatchStatistics(
     int Failed,
     int Cancelled,
     int Terminal,
-    double ProgressPercentage)
+    double ProgressPercentage,
+    int TargetSizeJobs,
+    int TargetAchieved,
+    int TargetMissed,
+    long TotalBytesBefore,
+    long TotalBytesAfter,
+    long TotalSavedBytes,
+    double AverageReductionPercentage)
 {
     public BatchVisualState VisualState => Failed + Cancelled + Unsupported > 0
         ? Completed == 0 && Terminal == Total && Total > 0
@@ -39,6 +46,14 @@ public sealed record BatchStatistics(
         var cancelled = snapshot.Count(job => job.Status == ConversionStatus.Cancelled);
         var terminal = completed + skipped + unsupported + failed + cancelled;
         var progress = total == 0 ? 0 : terminal / (double)total * 100;
+        var targetJobs = snapshot.Count(j => j.Optimization is not null);
+        var targetAchieved = snapshot.Count(j => j.Optimization?.TargetAchieved == true && j.Status is ConversionStatus.Completed or ConversionStatus.CompletedWithWarning);
+        var targetMissed = snapshot.Count(j => j.Optimization is not null && !j.Optimization.TargetAchieved && BatchStatistics.IsTerminal(j.Status));
+        var successful = snapshot.Where(j => j.Status is ConversionStatus.Completed or ConversionStatus.CompletedWithWarning && j.OutputSizeBytes is >= 0).ToList();
+        var before = successful.Sum(j => j.SourceSizeBytes);
+        var after = successful.Sum(j => j.OutputSizeBytes ?? 0);
+        var saved = before - after;
+        var average = successful.Count == 0 ? 0 : successful.Average(j => j.ReductionPercentage ?? 0);
 
         return new BatchStatistics(
             total,
@@ -51,7 +66,7 @@ public sealed record BatchStatistics(
             failed,
             cancelled,
             terminal,
-            progress);
+            progress, targetJobs, targetAchieved, targetMissed, before, after, saved, Math.Round(average, 2));
     }
 
     public static bool IsTerminal(ConversionStatus status) =>

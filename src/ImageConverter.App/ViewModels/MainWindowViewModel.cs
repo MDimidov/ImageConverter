@@ -68,6 +68,9 @@ public partial class MainWindowViewModel : ObservableObject
         ]);
         AnimationPolicies = new ObservableCollection<AnimationPolicy>(Enum.GetValues<AnimationPolicy>());
         FrameExportFormats = new ObservableCollection<ImageFormat>([ImageFormat.Png, ImageFormat.Jpeg, ImageFormat.WebP, ImageFormat.Tiff]);
+        OptimizationModes = new(Enum.GetValues<OptimizationMode>());
+        TargetSizePolicies = new(Enum.GetValues<TargetSizePolicy>());
+        FileSizeUnits = new(Enum.GetValues<FileSizeUnit>());
     }
 
     public ObservableCollection<FileItemViewModel> Files { get; } = [];
@@ -81,6 +84,22 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<AnimationPolicy> AnimationPolicies { get; }
 
     public ObservableCollection<ImageFormat> FrameExportFormats { get; }
+    public ObservableCollection<OptimizationMode> OptimizationModes { get; }
+    public ObservableCollection<TargetSizePolicy> TargetSizePolicies { get; }
+    public ObservableCollection<FileSizeUnit> FileSizeUnits { get; }
+
+    [ObservableProperty] private OptimizationMode _selectedOptimizationMode = OptimizationMode.FixedQuality;
+    [ObservableProperty] private decimal _targetSizeValue = 500;
+    [ObservableProperty] private FileSizeUnit _selectedFileSizeUnit = FileSizeUnit.KB;
+    [ObservableProperty] private TargetSizePolicy _selectedTargetSizePolicy = TargetSizePolicy.BestEffort;
+    [ObservableProperty] private int _minimumOptimizationQuality = 35;
+    [ObservableProperty] private int _maximumOptimizationQuality = 95;
+    [ObservableProperty] private int _maximumOptimizationAttempts = 10;
+    [ObservableProperty] private bool _allowOptimizationDimensionReduction;
+    [ObservableProperty] private int _minimumOptimizationLongEdge = 640;
+    public bool IsTargetSizeMode => SelectedOptimizationMode == OptimizationMode.TargetFileSize;
+    public bool TargetSizeSupported => TargetSizeValidator.Supports(SelectedOutputFormat, _codecCapabilityService.CanEncode(SelectedOutputFormat));
+    public string TargetSizeSupportText => TargetSizeSupported ? "Target size is supported for this static output format." : "Target size is unavailable for this output format/encoder.";
 
     public ObservableCollection<RawProcessingMode> RawProcessingModes { get; } = new(Enum.GetValues<RawProcessingMode>());
     public ObservableCollection<RawWhiteBalanceMode> RawWhiteBalanceModes { get; } = new(Enum.GetValues<RawWhiteBalanceMode>());
@@ -231,6 +250,15 @@ public partial class MainWindowViewModel : ObservableObject
         RawHighlightRecovery = settings.Raw.HighlightRecovery;
         RawNoiseReduction = settings.Raw.NoiseReduction;
         SelectedRawDemosaicQuality = settings.Raw.DemosaicQuality;
+        SelectedOptimizationMode = settings.Optimization.Mode;
+        TargetSizeValue = settings.Optimization.TargetValue;
+        SelectedFileSizeUnit = settings.Optimization.Unit;
+        SelectedTargetSizePolicy = settings.Optimization.Policy;
+        MinimumOptimizationQuality = settings.Optimization.MinimumQuality;
+        MaximumOptimizationQuality = settings.Optimization.MaximumQuality;
+        MaximumOptimizationAttempts = settings.Optimization.MaximumAttempts;
+        AllowOptimizationDimensionReduction = settings.Optimization.AllowDimensionReduction;
+        MinimumOptimizationLongEdge = settings.Optimization.MinimumLongEdgePixels;
         cancellationToken.ThrowIfCancellationRequested();
         return Task.CompletedTask;
     }
@@ -451,6 +479,8 @@ public partial class MainWindowViewModel : ObservableObject
             ,AnimationPolicy = SelectedAnimationPolicy
             ,FrameExportFormat = SelectedFrameExportFormat
             ,RawDevelopment = CreateRawDevelopmentSettings()
+            ,OptimizationMode = SelectedOptimizationMode
+            ,TargetFileSize = CreateTargetFileSizeSettings()
         };
 
         try
@@ -526,7 +556,11 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         RefreshCommands();
+        OnPropertyChanged(nameof(TargetSizeSupported));
+        OnPropertyChanged(nameof(TargetSizeSupportText));
     }
+
+    partial void OnSelectedOptimizationModeChanged(OptimizationMode value) => OnPropertyChanged(nameof(IsTargetSizeMode));
 
     partial void OnSelectedOutputModeChanged(OutputMode value)
     {
@@ -583,6 +617,7 @@ public partial class MainWindowViewModel : ObservableObject
                     file.Job.AnimationDiscarded = result.AnimationDiscarded;
                     file.Job.ExportedFramePaths = result.ExportedFramePaths;
                     file.Job.FrameExportDirectory = result.FrameExportDirectory;
+                    file.Job.Optimization = result.Optimization;
                     file.Job.WarningOrError = result.Warnings.Count == 0 ? null : string.Join("; ", result.Warnings);
                 }
                 else
@@ -637,6 +672,8 @@ public partial class MainWindowViewModel : ObservableObject
                 ,AnimationPolicy = SelectedAnimationPolicy
                 ,FrameExportFormat = SelectedFrameExportFormat
                 ,RawDevelopment = CreateRawDevelopmentSettings()
+                ,OptimizationMode = SelectedOptimizationMode
+                ,TargetFileSize = CreateTargetFileSizeSettings()
             };
 
             file.Job.OutputFormat = OutputFormatRules.ResolveOutputFormat(
@@ -671,6 +708,7 @@ public partial class MainWindowViewModel : ObservableObject
             file.Job.BackupPath = null;
             file.Job.ReplacementPerformed = false;
             file.Job.ReplacementDecision = ReplacementDecision.NotRequested;
+            file.Job.Optimization = null;
             file.RefreshResultProperties();
         }
 
@@ -733,6 +771,12 @@ public partial class MainWindowViewModel : ObservableObject
         DemosaicQuality = SelectedRawDemosaicQuality,
         OutputColorSpace = "sRGB"
     }.Sanitize();
+
+    private TargetFileSizeSettings CreateTargetFileSizeSettings()
+    {
+        ImageConverter.Core.Conversion.FileSizeUnits.TryToBytes(TargetSizeValue, SelectedFileSizeUnit, out var bytes);
+        return new TargetFileSizeSettings { Enabled=SelectedOptimizationMode==OptimizationMode.TargetFileSize, TargetBytes=bytes, Policy=SelectedTargetSizePolicy, MinimumQuality=MinimumOptimizationQuality, MaximumQuality=MaximumOptimizationQuality, MaximumAttempts=MaximumOptimizationAttempts, AllowDimensionReduction=AllowOptimizationDimensionReduction, MinimumLongEdgePixels=MinimumOptimizationLongEdge }.Sanitize();
+    }
 
     private bool ConfirmReplacementStart()
     {

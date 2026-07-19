@@ -29,4 +29,8 @@ public sealed class ConversionSettings
     public RawDevelopmentSettings RawDevelopment { get; set; } = new();
 
     public RawLimits RawLimits { get; set; } = new();
+
+    public OptimizationMode OptimizationMode { get; set; } = OptimizationMode.FixedQuality;
+
+    public TargetFileSizeSettings TargetFileSize { get; set; } = new();
 }

@@ -29,3 +29,5 @@ Safe replacement remains same-format only. HEIC-to-HEIC replacement is dormant u
 The committed capability asset is `rainbow-451x461.heic` from the LGPL-licensed `strukturag/libheif` test suite (SHA-256 `4B2CE727F093944975F143BA2B39C4C64511B766D94552F8D51A755916E7F983`). Magick.NET/ImageMagick and libheif are distributed under their respective open-source licenses; HEVC patent obligations remain a deployment-specific legal consideration.
 
 A clean self-contained `win-x64` publish was verified with both `libvips-42.dll` and `Magick.Native-Q8-x64.dll` resolved from the application folder. It reports libvips 8.18.4, HEIC decode available, HEIC encode unavailable, and SVG rasterization available. Standard raster, SVG, and real HEIC conversions are covered by the same Release integration suite; generated publish output remains ignored and is not committed.
+
+Target-file-size HEIC output is capability-gated in Phase 7 and disabled in this packaged runtime. No fallback format is selected silently.

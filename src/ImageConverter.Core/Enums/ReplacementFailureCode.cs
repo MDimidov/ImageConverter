@@ -16,5 +16,9 @@ public enum ReplacementFailureCode
     UnsafePath = 11,
     BackupFailed = 12,
     Cancelled = 13,
-    AtomicReplaceFailed = 14
+    AtomicReplaceFailed = 14,
+    TargetNotAchieved = 15,
+    HardLimitExceeded = 16,
+    OptimizationFailed = 17,
+    FinalCandidateUnverified = 18
 }

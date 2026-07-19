@@ -1,5 +1,8 @@
 # Manual Safety Test Checklist
 
+- In target-size Hard Limit mode, verify an oversized candidate is never finalized or used for replacement; Best Effort misses must remain visible and minimum-reduction policy must still reject insufficient savings.
+- Cancel during target search and confirm the source hash is unchanged and `%TEMP%/ImageConverter/optimization` contains no job trials.
+
 For animated sources also run `manual-animation-tests.md`: ExportFrames must never replace a source, FirstFrameOnly requires explicit animation-loss approval, and preserved same-format replacement validates frame count.
 
 Run these checks with disposable files only.

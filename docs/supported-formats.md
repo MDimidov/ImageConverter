@@ -1,6 +1,6 @@
 # Supported Formats
 
-## Current Phase 6 Scope
+## Current Phase 7 Scope
 
 Supported input extensions:
 
@@ -72,4 +72,4 @@ NEF and CR2 are input-only and require a normal raster output. See `raw-support.
 
 ## Out of Scope
 
-The current phase does not support RAW output, RAW formats other than NEF/CR2, animated HEIC/AVIF, AVIF, target file size, SVG output, raster-to-vector conversion, cross-format source replacement, backup cleanup, cloud services, telemetry, or advanced metadata editor UI.
+Target-size mode supports static JPEG and WebP. HEIC is capability-gated but unavailable in the packaged runtime. PNG, TIFF, GIF and animated outputs return a structured incompatibility. The current phase does not support RAW output, RAW formats other than NEF/CR2, animated target optimization, AVIF, SVG output, raster-to-vector conversion, cross-format source replacement, backup cleanup, cloud services, telemetry, or advanced metadata editor UI.

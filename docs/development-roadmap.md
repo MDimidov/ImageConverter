@@ -55,4 +55,6 @@
 
 ## Recommended Next Task
 
-Harden Phase 6 with the documented licensed real-camera matrix and clean-machine manual checklist. Do not begin Phase 7 until that evidence is complete.
+Phase 7 is implemented: explicit Fixed Quality/Target File Size modes, bounded JPEG/WebP quality search, optional proportional dimension reduction, structured results, cancellation, cleanup and strict Hard Limit behavior. HEIC remains capability-gated and unavailable in the current package.
+
+Run the documented Phase 6/7 licensed real-camera and clean-machine manual matrices. Do not begin Phase 8.

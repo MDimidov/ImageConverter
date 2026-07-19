@@ -22,3 +22,5 @@ RAW originals are never replaced, renamed, moved, or deleted. Core rejects repla
 Defaults are 1 GiB input, 30,000 x 30,000, 200 MP, one concurrent full-development job, 180-second process timeout, and 64 KiB captured output. Processes use `ArgumentList`, no shell, bounded redirected output, validated application-local paths, and process-tree termination on cancellation or timeout. Temporary RAW copies and intermediates are cleaned after success, failure, or cancellation.
 
 LibRaw camera support varies by model and compression variant. Full development targets sRGB. Maker notes and embedded RAW thumbnails are not copied blindly, GPS is not logged, and no end-to-end 16-bit preservation claim is made.
+
+Phase 7 target-size JPEG/WebP optimization runs after preview extraction or full development. RAW processing occurs once and trials reuse the prepared raster; RAW source replacement remains impossible.

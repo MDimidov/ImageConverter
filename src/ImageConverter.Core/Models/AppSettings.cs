@@ -18,7 +18,27 @@ public sealed class AppSettings
 
     public RawSettings Raw { get; init; } = new();
 
+    public OptimizationSettings Optimization { get; init; } = new();
+
     public static AppSettings Default => new();
+}
+
+public sealed class OptimizationSettings
+{
+    public OptimizationMode Mode { get; init; } = OptimizationMode.FixedQuality;
+    public decimal TargetValue { get; init; } = 500;
+    public FileSizeUnit Unit { get; init; } = FileSizeUnit.KB;
+    public TargetSizePolicy Policy { get; init; } = TargetSizePolicy.BestEffort;
+    public int MinimumQuality { get; init; } = 35;
+    public int MaximumQuality { get; init; } = 95;
+    public int MaximumAttempts { get; init; } = 10;
+    public bool AllowDimensionReduction { get; init; }
+    public int MinimumLongEdgePixels { get; init; } = 640;
+    public double DimensionReductionStep { get; init; } = .90;
+    public int MaximumDimensionStages { get; init; } = 5;
+    public int MaximumTotalAttempts { get; init; } = 50;
+    public int MaximumConcurrentJobs { get; init; } = 1;
+    public int TimeoutSeconds { get; init; } = 120;
 }
 
 public sealed class RawSettings

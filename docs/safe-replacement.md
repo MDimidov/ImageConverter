@@ -4,6 +4,8 @@ Phase 3 adds optional original replacement for JPEG, PNG, WebP, and TIFF.
 
 Replacement is disabled by default. Enabling it requires explicit confirmation before the batch starts.
 
+Phase 7 does not bypass these rules. Hard Limit must be satisfied by the verified final file before replacement is evaluated. Best Effort misses remain explicit warnings, and minimum-reduction rules still apply.
+
 ## Supported Replacement Scope
 
 Supported:
