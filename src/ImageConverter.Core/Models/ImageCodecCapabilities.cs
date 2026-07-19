@@ -16,6 +16,11 @@ public sealed class ImageCodecCapabilities
     public bool CanEncodeHeic { get; init; }
     public bool CanRasterizeSvg { get; init; }
     public string LibVipsVersion { get; init; } = "Unknown";
+    public string? NativeLibraryPath { get; init; }
+    public bool HeifLoaderOperationAvailable { get; init; }
+    public bool HeifSaverOperationAvailable { get; init; }
+    public string HeicDecoder { get; init; } = "Unavailable";
+    public string HeicEncoder { get; init; } = "Unavailable";
     public IReadOnlyList<string> Diagnostics { get; init; } = [];
 
     public bool CanDecode(ImageFormat format) => format switch

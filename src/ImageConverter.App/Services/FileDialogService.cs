@@ -10,7 +10,7 @@ public sealed class FileDialogService : IFileDialogService
         {
             CheckFileExists = true,
             Multiselect = true,
-            Filter = "Image files|*.jpg;*.jpeg;*.png;*.webp;*.tif;*.tiff;*.gif|All files|*.*"
+            Filter = FileDialogFilterBuilder.Build()
         };
 
         return dialog.ShowDialog() == true ? dialog.FileNames : [];

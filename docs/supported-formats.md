@@ -26,7 +26,7 @@ The application detects the actual source format from file signatures where prac
 
 ## Conversion Combinations
 
-The conversion service supports JPEG, PNG, WebP, TIFF, HEIC/HEIF, and SVG inputs to JPEG, PNG, WebP, and TIFF. HEIC output is additionally supported only when runtime probing confirms encoder availability.
+The conversion service supports JPEG, PNG, WebP, TIFF, HEIC/HEIF, and SVG inputs to JPEG, PNG, WebP, and TIFF. HEIC/HEIF input is decoded by the packaged Magick.NET/ImageMagick libheif delegate. HEIC output is additionally supported only when runtime probing confirms encoder availability; it is unavailable in the current package.
 
 Preserve-original-format mode re-encodes each file to its detected raster format when that output format is supported. SVG and HEIF are input-only and recover to a supported raster output instead of producing `.svg` or `.heif` output.
 
@@ -38,7 +38,6 @@ Converted files are placed in a `Converted` subfolder next to the source file. T
 photo.jpg -> Converted/photo_converted.webp
 diagram.svg -> Converted/diagram_converted.png
 photo.heic -> Converted/photo_converted.webp
-photo.jpg -> Converted/photo_converted.heic
 ```
 
 When a file already exists, the application automatically renames the output:
@@ -59,7 +58,9 @@ Metadata handling is currently limited to libvips encoder keep/remove behavior f
 
 JPEG does not support transparency. When a transparent source is converted to JPEG, the image is flattened against white and a warning is returned.
 
-TIFF, WebP, HEIC/HEIF, and SVG availability depends on the native libvips package. Missing decoder or encoder support is reported as a per-file failure instead of modifying the source file.
+TIFF, WebP, and SVG use packaged libvips. HEIC/HEIF input uses the packaged Magick.NET decoder before entering the same NetVips transform/output pipeline. Missing decoder or encoder support is reported as a per-file failure instead of modifying the source file.
+
+The Add Files picker advertises exactly `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`, `.tiff`, `.svg`, `.heic`, and `.heif`. HEIC/HEIF remains selectable even if a future packaged runtime fails capability probing, so the queue can show an accurate codec-unavailable status.
 
 SVG files are rasterized into pixels. Scripts, DTD/entities, event handlers, external images, external stylesheets/fonts, remote URLs, and `file://` references are blocked before rasterization. SVG metadata is not copied into output files.
 

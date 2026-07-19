@@ -101,6 +101,33 @@ public sealed class FileSignatureFormatDetectorTests : IDisposable
     }
 
     [Fact]
+    public async Task Detects_svg_after_comments_and_common_namespace_declarations()
+    {
+        var path = CreateTextFile(
+            "diagram.svg",
+            "<?xml version=\"1.0\"?>\n<!-- exported -->\n<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"/>");
+        var detector = new FileSignatureFormatDetector();
+
+        var result = await detector.DetectAsync(path, CancellationToken.None);
+
+        Assert.Equal(ImageFormat.Svg, result.Format);
+        Assert.True(result.IsSupported);
+        Assert.Null(result.Warning);
+    }
+
+    [Fact]
+    public async Task Does_not_classify_ordinary_xml_containing_inline_svg()
+    {
+        var path = CreateTextFile("document.xml", "<?xml version=\"1.0\"?><document><svg xmlns=\"http://www.w3.org/2000/svg\"/></document>");
+        var detector = new FileSignatureFormatDetector();
+
+        var result = await detector.DetectAsync(path, CancellationToken.None);
+
+        Assert.Equal(ImageFormat.Unknown, result.Format);
+        Assert.False(result.IsSupported);
+    }
+
+    [Fact]
     public async Task Does_not_classify_html_with_inline_svg()
     {
         var path = CreateTextFile("page.html", "<html><body><svg></svg></body></html>");

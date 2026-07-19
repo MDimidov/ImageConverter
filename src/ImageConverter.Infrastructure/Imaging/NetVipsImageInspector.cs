@@ -10,6 +10,7 @@ public sealed class NetVipsImageInspector : IImageInspector
     private readonly IFileFormatDetector _fileFormatDetector;
     private readonly IImageCodecCapabilityService _codecCapabilityService;
     private readonly SecureSvgInspector _svgInspector = new();
+    private readonly MagickHeicDecoder _heicDecoder = new();
 
     public NetVipsImageInspector(IFileFormatDetector fileFormatDetector, IImageCodecCapabilityService codecCapabilityService)
     {
@@ -68,7 +69,25 @@ public sealed class NetVipsImageInspector : IImageInspector
                     Width = resolved.Width,
                     Height = resolved.Height,
                     IsSupported = true,
-                    WarningOrError = string.Join("; ", new[] { formatResult.Warning }.Concat(resolved.Warnings).Where(warning => !string.IsNullOrWhiteSpace(warning)))
+                    WarningOrError = JoinWarnings(
+                        IsUnsupportedSignatureWarning(formatResult.Warning) ? null : formatResult.Warning,
+                        resolved.Warnings)
+                };
+            }
+
+            if (formatResult.Format is ImageFormat.Heic or ImageFormat.Heif)
+            {
+                var dimensions = await Task.Run(() => _heicDecoder.ReadDimensions(path), cancellationToken);
+                return new BasicImageInfo
+                {
+                    Path = path,
+                    FileName = fileInfo.Name,
+                    Format = formatResult.Format,
+                    FileSizeBytes = fileInfo.Length,
+                    Width = dimensions.Width,
+                    Height = dimensions.Height,
+                    IsSupported = true,
+                    WarningOrError = formatResult.Warning
                 };
             }
 
@@ -97,5 +116,17 @@ public sealed class NetVipsImageInspector : IImageInspector
                 WarningOrError = exception.Message
             };
         }
+    }
+
+    private static bool IsUnsupportedSignatureWarning(string? warning) =>
+        string.Equals(warning, "Unsupported or unrecognized file signature.", StringComparison.Ordinal);
+
+    private static string? JoinWarnings(string? detectorWarning, IReadOnlyList<string> inspectionWarnings)
+    {
+        var warnings = new[] { detectorWarning }
+            .Concat(inspectionWarnings)
+            .Where(warning => !string.IsNullOrWhiteSpace(warning))
+            .ToArray();
+        return warnings.Length == 0 ? null : string.Join("; ", warnings);
     }
 }

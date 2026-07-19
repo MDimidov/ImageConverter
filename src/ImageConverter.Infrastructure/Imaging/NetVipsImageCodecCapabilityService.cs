@@ -3,6 +3,7 @@ using ImageConverter.Core.Interfaces;
 using ImageConverter.Core.Models;
 using Microsoft.Extensions.Logging;
 using NetVips;
+using System.Diagnostics;
 
 namespace ImageConverter.Infrastructure.Imaging;
 
@@ -27,9 +28,33 @@ public sealed class NetVipsImageCodecCapabilityService : IImageCodecCapabilitySe
     {
         var diagnostics = new List<string>();
         var version = GetLibVipsVersion();
-        var heicDecode = ProbeLoad(CreateTinyHeicProbe, diagnostics, "HEIC decode");
-        var heicEncode = ProbeSave(ImageFormat.Heic, diagnostics, "HEIC encode");
+        var heicDecoder = new MagickHeicDecoder();
+        var heicDecode = heicDecoder.ProbeDecode(out var heicDecodeFailure);
+        if (!heicDecode && heicDecodeFailure is not null)
+        {
+            diagnostics.Add($"HEIC decode unavailable: {heicDecodeFailure}");
+        }
+
+        var heicEncode = ProbeHeicSave(diagnostics, "HEIC encode");
         var svgRaster = ProbeLoad(CreateTinySvgProbe, diagnostics, "SVG rasterization");
+        var loaderAvailable = OperationAvailable("heifload");
+        var saverAvailable = OperationAvailable("heifsave");
+        var nativePath = FindLoadedNativePath("libvips-42.dll");
+        var heicNativePath = FindLoadedNativePath("Magick.Native-Q8-x64.dll");
+
+        diagnostics.Add($"HEIC decoder: {heicDecoder.Description}.");
+        diagnostics.Add(heicEncode
+            ? "HEIC encoder: libvips heifsave."
+            : "HEIC encoder: unavailable; packaged runtimes do not include a redistributable HEVC encoder.");
+        diagnostics.Add($"libvips HEIF operations: loader={loaderAvailable}, saver={saverAvailable}.");
+        if (nativePath is not null)
+        {
+            diagnostics.Add($"Resolved libvips: {nativePath}");
+        }
+        if (heicNativePath is not null)
+        {
+            diagnostics.Add($"Resolved HEIC native decoder: {heicNativePath}");
+        }
 
         var capabilities = new ImageCodecCapabilities
         {
@@ -37,6 +62,11 @@ public sealed class NetVipsImageCodecCapabilityService : IImageCodecCapabilitySe
             CanEncodeHeic = heicEncode,
             CanRasterizeSvg = svgRaster,
             LibVipsVersion = version,
+            NativeLibraryPath = nativePath,
+            HeifLoaderOperationAvailable = loaderAvailable,
+            HeifSaverOperationAvailable = saverAvailable,
+            HeicDecoder = heicDecode ? heicDecoder.Description : "Unavailable",
+            HeicEncoder = heicEncode ? "libvips heifsave" : "Unavailable",
             Diagnostics = diagnostics
         };
 
@@ -51,7 +81,7 @@ public sealed class NetVipsImageCodecCapabilityService : IImageCodecCapabilitySe
         return capabilities;
     }
 
-    private bool ProbeSave(ImageFormat format, List<string> diagnostics, string name)
+    private bool ProbeHeicSave(List<string> diagnostics, string name)
     {
         var path = Path.Combine(Path.GetTempPath(), "ImageConverter", "CodecProbe", Guid.NewGuid().ToString("N") + ".heic");
         try
@@ -98,15 +128,6 @@ public sealed class NetVipsImageCodecCapabilityService : IImageCodecCapabilitySe
         }
     }
 
-    private string CreateTinyHeicProbe()
-    {
-        var path = Path.Combine(Path.GetTempPath(), "ImageConverter", "CodecProbe", Guid.NewGuid().ToString("N") + ".heic");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var image = Image.Black(1, 1).NewFromImage([255.0, 255.0, 255.0]).Copy(interpretation: Enums.Interpretation.Srgb);
-        image.Heifsave(path, q: 80);
-        return path;
-    }
-
     private static string CreateTinySvgProbe()
     {
         var path = Path.Combine(Path.GetTempPath(), "ImageConverter", "CodecProbe", Guid.NewGuid().ToString("N") + ".svg");
@@ -124,6 +145,33 @@ public sealed class NetVipsImageCodecCapabilityService : IImageCodecCapabilitySe
         catch
         {
             return "Unknown";
+        }
+    }
+
+    private static bool OperationAvailable(string nickname)
+    {
+        try
+        {
+            return NetVips.NetVips.TypeFind("VipsOperation", nickname) != IntPtr.Zero;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string? FindLoadedNativePath(string moduleName)
+    {
+        try
+        {
+            return Process.GetCurrentProcess().Modules
+                .Cast<ProcessModule>()
+                .FirstOrDefault(module => string.Equals(module.ModuleName, moduleName, StringComparison.OrdinalIgnoreCase))
+                ?.FileName;
+        }
+        catch
+        {
+            return null;
         }
     }
 

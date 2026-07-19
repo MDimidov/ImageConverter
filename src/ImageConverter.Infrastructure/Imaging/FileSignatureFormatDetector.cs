@@ -3,6 +3,7 @@ using ImageConverter.Core.Interfaces;
 using ImageConverter.Core.Models;
 using ImageConverter.Core.Validation;
 using System.Text;
+using System.Xml;
 
 namespace ImageConverter.Infrastructure.Imaging;
 
@@ -170,19 +171,34 @@ public sealed class FileSignatureFormatDetector : IFileFormatDetector
 
     private static bool DetectSvg(ReadOnlySpan<byte> bytes)
     {
-        var text = Encoding.UTF8.GetString(bytes);
-        text = text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
-        if (text.StartsWith("<?xml", StringComparison.OrdinalIgnoreCase))
+        try
         {
-            var end = text.IndexOf("?>", StringComparison.Ordinal);
-            if (end < 0)
+            var text = Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
+            using var stringReader = new StringReader(text);
+            using var reader = XmlReader.Create(stringReader, new XmlReaderSettings
             {
-                return false;
-            }
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                IgnoreComments = true,
+                IgnoreWhitespace = true
+            });
 
-            text = text[(end + 2)..].TrimStart(' ', '\t', '\r', '\n');
+            while (reader.Read())
+            {
+                if (reader.NodeType != XmlNodeType.Element)
+                {
+                    continue;
+                }
+
+                return string.Equals(reader.LocalName, "svg", StringComparison.OrdinalIgnoreCase) &&
+                       (string.IsNullOrEmpty(reader.NamespaceURI) ||
+                        string.Equals(reader.NamespaceURI, "http://www.w3.org/2000/svg", StringComparison.Ordinal));
+            }
+        }
+        catch (XmlException)
+        {
         }
 
-        return text.StartsWith("<svg", StringComparison.OrdinalIgnoreCase);
+        return false;
     }
 }

@@ -71,6 +71,8 @@ Cross-format replacement is intentionally rejected in this phase because the cur
 
 ## Phase 4 HEIC and SVG
 
-Core owns the format capability model, SVG security/rasterization settings, and pure SVG dimension resolution. Infrastructure owns libvips probing, HEIC/HEIF decode and HEIC encode calls, SVG XML inspection, SVG rasterization, and output verification.
+Core owns the format capability model, SVG security/rasterization settings, and pure SVG dimension resolution. Infrastructure owns native capability probing, the isolated Magick.NET HEIC decoder adapter, NetVips transforms and output encoding, SVG XML inspection, SVG rasterization, and output verification.
 
-HEIC output is only exposed when runtime probing confirms `heifsave` can create and reopen a file. SVG is input-only. SVG files are inspected with a secure XML reader before libvips sees them; DTD/entity expansion, scripts, event-handler attributes, and external HTTP/HTTPS/file resources are rejected. The current rasterizer is libvips SVG loading after this validation layer.
+`NetVips.Native` 8.18.4 remains the standard raster/SVG backend. Its Windows web build exposes libheif operations but omits HEVC codecs. `Magick.NET-Q8-AnyCPU` 14.15.0 supplies an application-local HEIC/HEIF read delegate; the adapter decodes to PNG memory and hands pixels to NetVips, keeping HEIC-specific native behavior behind Infrastructure interfaces. The current package has no HEIC writer, so HEIC output is not exposed. A future encoder must pass a create-and-reopen probe before the UI can offer it.
+
+SVG is input-only. Signature detection checks the standalone XML root, and secure inspection occurs before libvips sees the file. DTD/entity expansion, scripts, event-handler attributes, and external HTTP/HTTPS/file resources are rejected. A successful secure inspection replaces any intermediate unsupported-signature warning, while genuine mismatch and dimension warnings are retained. The rasterizer is libvips SVG loading after this validation layer.

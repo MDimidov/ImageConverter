@@ -21,7 +21,8 @@ This repository implements the project foundation, Phase 2 standard raster conve
 - cancellation and per-file success, warning, failure, output-size, and reduction reporting.
 - content detection for HEIC, HEIF, and SVG;
 - runtime codec diagnostics for libvips, HEIC decode/encode, and SVG rasterization;
-- HEIC output only when the packaged native libvips build confirms encoder availability;
+- application-local HEIC/HEIF decoding through Magick.NET/ImageMagick with its packaged libheif delegate;
+- HEIC output only when runtime probing confirms a packaged encoder (the current distributable has no HEVC encoder, so HEIC output is hidden);
 - secure SVG validation before rasterization, with scripts, DTD/entities, event handlers, and external HTTP/HTTPS/file resources blocked;
 - configurable SVG rasterization width, height, scale, DPI, transparency, and background color.
 
@@ -33,7 +34,7 @@ Input: `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`, `.tiff`, `.heic`, `.heif`, `.sv
 
 Output: JPEG, PNG, WebP, TIFF, and HEIC only when runtime encoder probing succeeds. SVG is input-only.
 
-Actual source format is detected from file content where practical. Codec availability depends on the packaged libvips/NetVips build.
+The Add Files dialog lists supported images, standard raster images, HEIC/HEIF images, SVG images, and all files. Actual source format is detected from file content where practical. HEIC input does not require Windows Store extensions or globally installed codecs.
 
 ## Output Behavior
 
@@ -61,7 +62,7 @@ If any check fails, the original remains untouched and the valid converted outpu
 - thumbnail generation is still a placeholder integration point;
 - pause remains unavailable;
 - cross-format original replacement, RAW, animated output, target file size, and advanced metadata editing are not implemented;
-- HEIC/HEIF support depends on the packaged native libvips codec capabilities and does not claim support for every HEIF variant;
+- HEIC/HEIF decode is packaged through `Magick.NET-Q8-AnyCPU` 14.15.0; HEIC encode is unavailable because that legally distributable runtime does not include an HEVC encoder;
 - SVG metadata is not carried into raster outputs, and SVG originals are never replaced;
 - metadata support is limited to libvips encoder keep/remove behavior;
 - TIFF and WebP support depends on codecs included in the native libvips package.

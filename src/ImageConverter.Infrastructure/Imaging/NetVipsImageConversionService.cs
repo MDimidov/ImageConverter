@@ -22,6 +22,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
     private readonly OutputPathGenerator _outputPathGenerator = new();
     private readonly ReplacementPolicyEvaluator _replacementPolicyEvaluator = new();
     private readonly SecureSvgInspector _svgInspector = new();
+    private readonly MagickHeicDecoder _heicDecoder = new();
 
     public NetVipsImageConversionService(
         IFileFormatDetector fileFormatDetector,
@@ -115,6 +116,11 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 sourceDimensions = new ImageDimensions(resolvedSvgDimensions.Width, resolvedSvgDimensions.Height);
                 expectedDimensions = ResizeCalculator.Calculate(sourceDimensions, job.Settings.Resize);
                 svgWarnings.AddRange(resolvedSvgDimensions.Warnings);
+            }
+            else if (detected.Format is ImageFormat.Heic or ImageFormat.Heif)
+            {
+                sourceDimensions = await Task.Run(() => _heicDecoder.ReadDimensions(job.SourcePath), cancellationToken);
+                expectedDimensions = ResizeCalculator.Calculate(sourceDimensions, job.Settings.Resize);
             }
             else
             {
@@ -374,8 +380,13 @@ public sealed class NetVipsImageConversionService : IImageConversionService
             ? "Transparency was flattened for HEIC output because alpha support was not confirmed. A white background was applied."
             : TransparencyRemovedWarning;
 
-    private static Image LoadSource(string path, ImageFormat sourceFormat, ImageDimensions svgDimensions)
+    private Image LoadSource(string path, ImageFormat sourceFormat, ImageDimensions svgDimensions)
     {
+        if (sourceFormat is ImageFormat.Heic or ImageFormat.Heif)
+        {
+            return _heicDecoder.Decode(path);
+        }
+
         if (sourceFormat != ImageFormat.Svg)
         {
             return Image.NewFromFile(path, access: Enums.Access.Random);

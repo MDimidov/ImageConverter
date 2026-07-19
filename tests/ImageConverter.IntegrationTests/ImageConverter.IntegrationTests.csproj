@@ -15,6 +15,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\src\ImageConverter.Infrastructure\Assets\rainbow-451x461.heic"
+          Link="TestAssets\rainbow-451x461.heic"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

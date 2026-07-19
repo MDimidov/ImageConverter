@@ -14,6 +14,8 @@ Before rasterization, the Infrastructure layer performs bounded secure inspectio
 
 The rasterizer is libvips SVG loading after this validation layer. The boundary is intentionally strict; some SVG files that depend on external fonts, stylesheets, images, scripts, or local files are rejected instead of being partially rendered.
 
+Standalone SVG signature detection now uses a secure, root-element-aware XML reader. It accepts UTF-8 BOMs, leading whitespace, XML declarations, comments, and normal SVG namespace declarations, while rejecting ordinary XML or HTML that only contains a nested `<svg>`. After secure SVG inspection succeeds, the importer discards the detector's intermediate unsupported-signature warning; genuine extension/signature mismatch and dimension fallback warnings remain visible.
+
 Dimension resolution order:
 
 1. explicit raster width and height;
