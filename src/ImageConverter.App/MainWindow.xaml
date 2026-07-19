@@ -83,6 +83,14 @@
                     </StackPanel>
                     <CheckBox Margin="0,0,18,8" Content="Preserve timestamps" IsChecked="{Binding PreserveTimestamps}" IsEnabled="{Binding ReplaceOriginals}" />
                     <CheckBox Margin="0,0,18,8" Content="Allow transparency loss" IsChecked="{Binding AllowTransparencyLoss}" IsEnabled="{Binding ReplaceOriginals}" />
+                    <CheckBox Margin="0,0,18,8" Content="Allow animation-loss replacement" IsChecked="{Binding AllowAnimationLoss}" IsEnabled="{Binding ReplaceOriginals}" />
+                </WrapPanel>
+                <WrapPanel Margin="0,8,0,0">
+                    <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" FontWeight="SemiBold" Text="Animation policy" />
+                    <ComboBox Width="160" Margin="0,0,18,0" ItemsSource="{Binding AnimationPolicies}" SelectedItem="{Binding SelectedAnimationPolicy}" />
+                    <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Frame export format" />
+                    <ComboBox Width="120" Margin="0,0,18,0" ItemsSource="{Binding FrameExportFormats}" SelectedItem="{Binding SelectedFrameExportFormat}" />
+                    <TextBlock VerticalAlignment="Center" Text="Animation is never discarded silently. ExportFrames cannot replace the original." />
                 </WrapPanel>
             </StackPanel>
         </Border>
@@ -149,6 +157,10 @@
                     <DataGridTextColumn Binding="{Binding SourceSizeBytes, Converter={StaticResource FileSizeConverter}}" Header="Source Size" Width="110" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding Width}" Header="Width" Width="80" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding Height}" Header="Height" Width="80" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding Animated}" Header="Animated" Width="85" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding FrameCount}" Header="Frames" Width="70" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding DurationMilliseconds}" Header="Duration ms" Width="95" IsReadOnly="True" />
+                    <DataGridTextColumn Binding="{Binding AnimationPolicy}" Header="Animation Policy" Width="125" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding AssignedOutputFormat}" Header="Output Format" Width="120" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding AssignedPreset}" Header="Preset" Width="130" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding Status}" Header="Status" Width="100" IsReadOnly="True" />
@@ -184,7 +196,9 @@
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock FontWeight="SemiBold" Text="Overall Progress" />
-                <ProgressBar Height="18" Margin="0,8,0,8" Maximum="100" Value="{Binding OverallProgress, Mode=OneWay}" />
+                <ProgressBar Height="18" Margin="0,8,0,8" Maximum="100"
+                             Foreground="{Binding OverallProgressColor}"
+                             Value="{Binding OverallProgress, Mode=OneWay}" />
                 <TextBlock Text="{Binding OverallStatus}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Margin="24,0,0,0">

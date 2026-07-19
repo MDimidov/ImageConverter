@@ -17,19 +17,33 @@ public sealed class Phase4RegressionTests : IDisposable
     public Phase4RegressionTests() => Directory.CreateDirectory(_directory);
 
     [Fact]
-    public void File_dialog_filter_lists_only_supported_phase_four_extensions()
+    public void Frame_export_directory_is_exposed_as_the_ui_output_path()
+    {
+        var directory = Path.Combine(_directory, "animation_converted_frames");
+        var item = new FileItemViewModel(new ConversionJob
+        {
+            SourcePath = Path.Combine(_directory, "animation.gif"),
+            FrameExportDirectory = directory
+        });
+
+        Assert.Equal(directory, item.OutputPath);
+        Assert.Equal(directory, item.FrameExportDirectory);
+    }
+
+    [Fact]
+    public void File_dialog_filter_includes_phase_five_gif_extension()
     {
         var filter = FileDialogFilterBuilder.Build();
 
         Assert.Equal(
-            [".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".svg", ".heic", ".heif"],
+            [".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff", ".svg", ".heic", ".heif"],
             FileDialogFilterBuilder.SupportedExtensions);
         Assert.Contains("Supported image files", filter);
         Assert.Contains("Standard raster images", filter);
         Assert.Contains("HEIC/HEIF images", filter);
         Assert.Contains("SVG images", filter);
         Assert.Contains("All files", filter);
-        Assert.DoesNotContain("*.gif", filter, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("*.gif", filter, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

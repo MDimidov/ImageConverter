@@ -15,6 +15,10 @@ public sealed class ImageCodecCapabilities
     public bool CanDecodeHeic { get; init; }
     public bool CanEncodeHeic { get; init; }
     public bool CanRasterizeSvg { get; init; }
+    public bool CanDecodeAnimatedGif { get; init; }
+    public bool CanEncodeAnimatedGif { get; init; }
+    public bool CanDecodeAnimatedWebP { get; init; }
+    public bool CanEncodeAnimatedWebP { get; init; }
     public string LibVipsVersion { get; init; } = "Unknown";
     public string? NativeLibraryPath { get; init; }
     public bool HeifLoaderOperationAvailable { get; init; }
@@ -31,6 +35,7 @@ public sealed class ImageCodecCapabilities
         ImageFormat.Tiff => CanDecodeTiff,
         ImageFormat.Heic or ImageFormat.Heif => CanDecodeHeic,
         ImageFormat.Svg => CanRasterizeSvg,
+        ImageFormat.Gif => CanDecodeAnimatedGif,
         _ => false
     };
 
@@ -41,6 +46,7 @@ public sealed class ImageCodecCapabilities
         ImageFormat.WebP => CanEncodeWebP,
         ImageFormat.Tiff => CanEncodeTiff,
         ImageFormat.Heic => CanEncodeHeic,
+        ImageFormat.Gif => CanEncodeAnimatedGif,
         _ => false
     };
 }

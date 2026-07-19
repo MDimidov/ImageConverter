@@ -1,5 +1,7 @@
 # Manual Safety Test Checklist
 
+For animated sources also run `manual-animation-tests.md`: ExportFrames must never replace a source, FirstFrameOnly requires explicit animation-loss approval, and preserved same-format replacement validates frame count.
+
 Run these checks with disposable files only.
 
 - Same-format JPEG replacement creates a backup and replaces the original only after confirmation.

@@ -59,12 +59,21 @@ public sealed class FileImportService : IFileImportService
                     MetadataPolicy = preset.MetadataPolicy,
                     Resize = preset.Resize,
                     SvgRasterization = settings.SvgRasterization,
-                    ReplacementPolicy = settings.ReplacementPolicy
+                    ReplacementPolicy = settings.ReplacementPolicy,
+                    AnimationPolicy = settings.AnimationPolicy,
+                    FrameExportFormat = settings.FrameExportFormat,
+                    AnimationLimits = settings.AnimationLimits,
                 },
                 Status = info.IsSupported ? ConversionStatus.Ready : ConversionStatus.Unsupported,
                 SourceSizeBytes = info.FileSizeBytes,
                 SourceWidth = info.Width,
                 SourceHeight = info.Height,
+                HasTransparency = info.HasTransparency,
+                IsAnimated = info.Animation.IsAnimated,
+                FrameCount = info.Animation.FrameCount,
+                FrameDelaysMilliseconds = info.Animation.FrameDelaysMilliseconds,
+                LoopCount = info.Animation.LoopCount,
+                AnimationPolicy = settings.AnimationPolicy,
                 WarningOrError = info.WarningOrError
             });
         }

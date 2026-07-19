@@ -28,6 +28,14 @@ public partial class FileItemViewModel : ObservableObject
 
     public int? Height => Job.SourceHeight;
 
+    public string Animated => Job.IsAnimated ? "Yes" : "No";
+
+    public int FrameCount => Job.FrameCount;
+
+    public long DurationMilliseconds => Job.FrameDelaysMilliseconds.Sum(delay => (long)delay);
+
+    public AnimationPolicy AnimationPolicy => Job.AnimationPolicy;
+
     public ImageFormat AssignedOutputFormat
     {
         get => Job.OutputFormat;
@@ -49,7 +57,9 @@ public partial class FileItemViewModel : ObservableObject
 
     public string? WarningOrError => Job.WarningOrError;
 
-    public string? OutputPath => Job.DestinationPath;
+    public string? OutputPath => Job.DestinationPath ?? Job.FrameExportDirectory;
+
+    public string? FrameExportDirectory => Job.FrameExportDirectory;
 
     public long? OutputSizeBytes => Job.OutputSizeBytes;
 
@@ -65,6 +75,7 @@ public partial class FileItemViewModel : ObservableObject
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(WarningOrError));
         OnPropertyChanged(nameof(OutputPath));
+        OnPropertyChanged(nameof(FrameExportDirectory));
         OnPropertyChanged(nameof(OutputSizeBytes));
         OnPropertyChanged(nameof(ReductionPercentage));
         OnPropertyChanged(nameof(ReplacementResult));

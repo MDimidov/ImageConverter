@@ -11,6 +11,7 @@ public static class OutputFormatExtensions
         ImageFormat.WebP => ".webp",
         ImageFormat.Tiff => ".tif",
         ImageFormat.Heic => ".heic",
+        ImageFormat.Gif => ".gif",
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported output format.")
     };
 }

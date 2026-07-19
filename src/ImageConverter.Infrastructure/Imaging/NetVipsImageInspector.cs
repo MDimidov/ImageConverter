@@ -91,16 +91,23 @@ public sealed class NetVipsImageInspector : IImageInspector
                 };
             }
 
-            using var image = await Task.Run(() => Image.NewFromFile(path, access: Enums.Access.Sequential), cancellationToken);
+            using var image = await Task.Run(
+                () => formatResult.Format is ImageFormat.Gif or ImageFormat.WebP
+                    ? Image.NewFromFile(path, access: Enums.Access.Sequential, kwargs: new VOption { ["n"] = -1 })
+                    : Image.NewFromFile(path, access: Enums.Access.Sequential),
+                cancellationToken);
+            var animation = ReadAnimationInfo(image);
             return new BasicImageInfo
             {
                 Path = path,
                 FileName = fileInfo.Name,
                 Format = formatResult.Format,
                 FileSizeBytes = fileInfo.Length,
-                Width = image.Width,
-                Height = image.Height,
+                Width = animation.Width,
+                Height = animation.Height,
                 IsSupported = true,
+                Animation = animation,
+                HasTransparency = image.HasAlpha(),
                 WarningOrError = formatResult.Warning
             };
         }
@@ -116,6 +123,44 @@ public sealed class NetVipsImageInspector : IImageInspector
                 WarningOrError = exception.Message
             };
         }
+    }
+
+    private static AnimationInfo ReadAnimationInfo(Image image)
+    {
+        var pages = GetInt(image, "n-pages", 1);
+        var pageHeight = GetInt(image, "page-height", pages > 1 ? image.Height / pages : image.Height);
+        var delays = GetIntArray(image, "delay");
+        return new AnimationInfo
+        {
+            IsAnimated = pages > 1,
+            FrameCount = Math.Max(1, pages),
+            FrameDelaysMilliseconds = delays,
+            LoopCount = GetInt(image, "loop", 0),
+            Width = image.Width,
+            Height = Math.Max(1, pageHeight),
+            HasAlpha = image.HasAlpha()
+        };
+    }
+
+    private static int GetInt(Image image, string name, int fallback)
+    {
+        try { return image.GetTypeOf(name) != 0 ? Convert.ToInt32(image.Get(name)) : fallback; }
+        catch { return fallback; }
+    }
+
+    private static IReadOnlyList<int> GetIntArray(Image image, string name)
+    {
+        try
+        {
+            if (image.GetTypeOf(name) == 0) return [];
+            return image.Get(name) switch
+            {
+                int[] values => values,
+                object[] values => values.Select(Convert.ToInt32).ToArray(),
+                _ => []
+            };
+        }
+        catch { return []; }
     }
 
     private static bool IsUnsupportedSignatureWarning(string? warning) =>

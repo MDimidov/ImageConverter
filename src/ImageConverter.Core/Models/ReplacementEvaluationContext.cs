@@ -18,6 +18,8 @@ public sealed class ReplacementEvaluationContext
 
     public bool WouldLoseAnimation { get; init; }
 
+    public bool AnimationPreserved { get; init; }
+
     public bool WouldLoseTransparency { get; init; }
 
     public bool UnsafePath { get; init; }

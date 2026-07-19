@@ -14,6 +14,12 @@ Supported:
 - same-format/same-extension TIFF replacement.
 - same-format/same-extension HEIC replacement only when HEIC decode and encode support are both available and every existing verification, backup, and policy check passes.
 
+Animation rules:
+
+- ExportFrames never replaces the source;
+- FirstFrameOnly replacement requires explicit `AllowAnimationLoss` and confirmation;
+- preserved same-format animation requires successful multi-frame verification before normal size/backup checks.
+
 Rejected in this phase:
 
 - RAW files;

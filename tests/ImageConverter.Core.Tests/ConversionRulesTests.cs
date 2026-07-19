@@ -19,6 +19,7 @@ public sealed class ConversionRulesTests : IDisposable
     [InlineData(ImageFormat.Png, ".png")]
     [InlineData(ImageFormat.WebP, ".webp")]
     [InlineData(ImageFormat.Tiff, ".tif")]
+    [InlineData(ImageFormat.Gif, ".gif")]
     public void Maps_output_extensions(ImageFormat format, string extension)
     {
         Assert.Equal(extension, format.GetExtension());
@@ -93,9 +94,9 @@ public sealed class ConversionRulesTests : IDisposable
     }
 
     [Fact]
-    public void Phase_two_rejects_gif_as_supported_source()
+    public void Phase_five_supports_gif_source()
     {
-        Assert.False(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Gif));
+        Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Gif));
     }
 
     public void Dispose()

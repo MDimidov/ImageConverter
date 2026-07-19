@@ -4,13 +4,13 @@ public static class FileDialogFilterBuilder
 {
     public static readonly IReadOnlyList<string> SupportedExtensions =
     [
-        ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".svg", ".heic", ".heif"
+        ".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff", ".svg", ".heic", ".heif"
     ];
 
     public static string Build() => string.Join('|',
     [
         "Supported image files", ToPattern(SupportedExtensions),
-        "Standard raster images", ToPattern([".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"]),
+        "Standard raster images", ToPattern([".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff"]),
         "HEIC/HEIF images", ToPattern([".heic", ".heif"]),
         "SVG images", ToPattern([".svg"]),
         "All files", "*.*"

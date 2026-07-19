@@ -87,7 +87,7 @@ public sealed class JsonSettingsService : ISettingsService
             {
                 DefaultPreset = settings.Conversion.DefaultPreset,
                 DefaultOutputMode = settings.Conversion.DefaultOutputMode,
-                DefaultOutputFormat = ImageFormat.WebP,
+                DefaultOutputFormat = ImageFormat.Jpeg,
                 RecursiveFolderScanning = settings.Conversion.RecursiveFolderScanning
             };
         }
@@ -116,6 +116,13 @@ public sealed class JsonSettingsService : ISettingsService
             Files = settings.Files,
             Safety = settings.Safety,
             Svg = svg
+            ,Animation = new AnimationSettings
+            {
+                DefaultPolicy = Enum.IsDefined(settings.Animation.DefaultPolicy) ? settings.Animation.DefaultPolicy : AnimationPolicy.Reject,
+                DefaultFrameExportFormat = settings.Animation.DefaultFrameExportFormat is ImageFormat.Png or ImageFormat.Jpeg or ImageFormat.WebP or ImageFormat.Tiff or ImageFormat.Heic ? settings.Animation.DefaultFrameExportFormat : ImageFormat.Png,
+                MaximumFrameCount = settings.Animation.MaximumFrameCount is > 0 and <= 100000 ? settings.Animation.MaximumFrameCount : 1000,
+                MaximumTotalFramePixels = settings.Animation.MaximumTotalFramePixels is > 0 and <= 50000000000 ? settings.Animation.MaximumTotalFramePixels : 500000000
+            }
         };
     }
 }

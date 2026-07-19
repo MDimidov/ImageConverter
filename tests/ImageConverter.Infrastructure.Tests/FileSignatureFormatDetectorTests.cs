@@ -13,6 +13,17 @@ public sealed class FileSignatureFormatDetectorTests : IDisposable
     }
 
     [Theory]
+    [InlineData("GIF87a")]
+    [InlineData("GIF89a")]
+    public async Task Detects_both_gif_signatures(string signature)
+    {
+        var path = CreateFile("sample.gif", System.Text.Encoding.ASCII.GetBytes(signature + "0000"));
+        var result = await new FileSignatureFormatDetector().DetectAsync(path, CancellationToken.None);
+        Assert.Equal(ImageFormat.Gif, result.Format);
+        Assert.True(result.IsSupported);
+    }
+
+    [Theory]
     [InlineData("sample.jpg", new byte[] { 0xFF, 0xD8, 0xFF }, ImageFormat.Jpeg)]
     [InlineData("sample.png", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, ImageFormat.Png)]
     [InlineData("sample.webp", new byte[] { 0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50 }, ImageFormat.WebP)]
@@ -152,15 +163,15 @@ public sealed class FileSignatureFormatDetectorTests : IDisposable
     }
 
     [Fact]
-    public async Task Gif_is_out_of_scope_for_phase_two()
+    public async Task Gif_is_supported_in_phase_five()
     {
         var path = CreateFile("sample.gif", [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
         var detector = new FileSignatureFormatDetector();
 
         var result = await detector.DetectAsync(path, CancellationToken.None);
 
-        Assert.Equal(ImageFormat.Unknown, result.Format);
-        Assert.False(result.IsSupported);
+        Assert.Equal(ImageFormat.Gif, result.Format);
+        Assert.True(result.IsSupported);
     }
 
     public void Dispose()

@@ -39,6 +39,13 @@
 - added SVG rasterization controls for width, height, scale, DPI, transparency, and background;
 - kept SVG input-only and blocked original replacement for SVG sources.
 
+## Completed: Phase 5 - Animated Images
+
+- GIF87a/GIF89a and animated WebP detection and inspection;
+- KeepAnimation, FirstFrameOnly, ExportFrames, and Reject policies;
+- runtime-probed animated GIF/WebP capabilities and frame-count verification;
+- bounded, cancellable frame export and strict animation-loss replacement safety.
+
 ## Recommended Next Task
 
 Continue Phase 4 hardening:

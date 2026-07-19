@@ -15,6 +15,14 @@ public sealed record BatchStatistics(
     int Terminal,
     double ProgressPercentage)
 {
+    public BatchVisualState VisualState => Failed + Cancelled + Unsupported > 0
+        ? Completed == 0 && Terminal == Total && Total > 0
+            ? BatchVisualState.Failed
+            : BatchVisualState.PartiallyFailed
+        : Terminal == Total && Total > 0
+            ? BatchVisualState.Successful
+            : BatchVisualState.InProgress;
+
     public static BatchStatistics FromJobs(IEnumerable<ConversionJob> jobs)
     {
         ArgumentNullException.ThrowIfNull(jobs);

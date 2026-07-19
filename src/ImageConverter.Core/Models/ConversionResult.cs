@@ -24,6 +24,16 @@ public sealed class ConversionResult
 
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
+    public bool AnimationPreserved { get; init; }
+
+    public bool AnimationDiscarded { get; init; }
+
+    public int SourceFrameCount { get; init; } = 1;
+
+    public IReadOnlyList<string> ExportedFramePaths { get; init; } = [];
+
+    public string? FrameExportDirectory { get; init; }
+
     public bool ReplacementRequested { get; init; }
 
     public bool ReplacementPerformed { get; init; }

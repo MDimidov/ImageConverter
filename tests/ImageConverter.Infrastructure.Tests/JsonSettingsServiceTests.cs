@@ -24,8 +24,9 @@ public sealed class JsonSettingsServiceTests : IDisposable
 
         var result = await service.LoadAsync(CancellationToken.None);
 
-        Assert.Equal("Balanced", result.Conversion.DefaultPreset);
-        Assert.Equal(ImageConverter.Core.Enums.ImageFormat.WebP, result.Conversion.DefaultOutputFormat);
+        Assert.Equal("Small File", result.Conversion.DefaultPreset);
+        Assert.Equal(ImageConverter.Core.Enums.AnimationPolicy.ExportFrames, result.Animation.DefaultPolicy);
+        Assert.Equal(ImageConverter.Core.Enums.ImageFormat.Jpeg, result.Conversion.DefaultOutputFormat);
     }
 
     public void Dispose()

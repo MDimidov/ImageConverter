@@ -6,7 +6,7 @@ public sealed class ConversionSettings
 {
     public OutputMode OutputMode { get; set; } = OutputMode.OneFormatForAll;
 
-    public ImageFormat OutputFormat { get; set; } = ImageFormat.WebP;
+    public ImageFormat OutputFormat { get; set; } = ImageFormat.Jpeg;
 
     public string PresetName { get; set; } = "balanced";
 
@@ -19,4 +19,10 @@ public sealed class ConversionSettings
     public SvgRasterizationSettings SvgRasterization { get; set; } = new();
 
     public ReplacementPolicy ReplacementPolicy { get; set; } = new();
+
+    public AnimationPolicy AnimationPolicy { get; set; } = AnimationPolicy.Reject;
+
+    public ImageFormat FrameExportFormat { get; set; } = ImageFormat.Jpeg;
+
+    public AnimationLimits AnimationLimits { get; set; } = new();
 }

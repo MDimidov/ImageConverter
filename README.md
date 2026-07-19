@@ -1,5 +1,7 @@
 # Image Converter
 
+Phase 5 adds content-based static/animated GIF and WebP inspection, explicit KeepAnimation, FirstFrameOnly, ExportFrames, and Reject policies, runtime capability probing, frame-count verification, bounded frame export, and strict source-replacement protection. See [Animated images](docs/animated-images.md).
+
 Windows desktop batch image converter built with C#, .NET 10, WPF, MVVM, dependency injection, Serilog, xUnit, and NetVips.
 
 ## Current Status

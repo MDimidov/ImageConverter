@@ -53,6 +53,10 @@ View models depend on Core abstractions and do not contain image-processing code
 - replace `PlaceholderThumbnailService` with cached low-resolution thumbnails;
 - add a dedicated queue coordinator if pause/resume or retry becomes more complex;
 
+## Phase 5 Animated Images
+
+Core owns animation policies, structured decisions, safety limits, frame naming, and replacement rules. Infrastructure owns libvips multi-page loading, composed-frame extraction, delay/loop handling, runtime animated codec probes, animated encoding, and frame-count verification. The App exposes policies through MVVM and retains only metadata in its file rows.
+
 ## Phase 3 Safe Replacement
 
 Core owns replacement policy models, structured decisions, failure codes, and pure policy evaluation through `ReplacementPolicyEvaluator`.

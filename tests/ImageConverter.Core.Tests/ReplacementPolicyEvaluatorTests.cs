@@ -77,13 +77,13 @@ public sealed class ReplacementPolicyEvaluatorTests
     }
 
     [Fact]
-    public void Animated_source_is_rejected()
+    public void Animation_loss_can_be_explicitly_allowed()
     {
         var result = _evaluator.Evaluate(
             new ReplacementPolicy { ReplaceOriginal = true, AllowAnimationLoss = true },
             Context(100, 50, isAnimatedSource: true));
 
-        Assert.Equal(ReplacementDecision.RejectedAnimationLoss, result.Decision);
+        Assert.Equal(ReplacementDecision.Allowed, result.Decision);
     }
 
     [Fact]

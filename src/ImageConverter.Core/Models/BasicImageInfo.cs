@@ -18,5 +18,9 @@ public sealed class BasicImageInfo
 
     public bool IsSupported { get; init; }
 
+    public AnimationInfo Animation { get; init; } = new();
+
+    public bool HasTransparency { get; init; }
+
     public string? WarningOrError { get; init; }
 }

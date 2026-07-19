@@ -51,7 +51,12 @@ public sealed class ReplacementPolicyEvaluator
             return Reject(ReplacementDecision.RejectedVerificationFailure, ReplacementFailureCode.VerificationFailed);
         }
 
-        if (context.IsAnimatedSource || context.WouldLoseAnimation)
+        if (context.WouldLoseAnimation && !policy.AllowAnimationLoss)
+        {
+            return Reject(ReplacementDecision.RejectedAnimationLoss, ReplacementFailureCode.AnimationLossRejected);
+        }
+
+        if (context.IsAnimatedSource && !context.AnimationPreserved && !policy.AllowAnimationLoss)
         {
             return Reject(ReplacementDecision.RejectedAnimationLoss, ReplacementFailureCode.AnimationLossRejected);
         }

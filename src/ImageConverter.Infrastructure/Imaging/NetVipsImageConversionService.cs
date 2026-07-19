@@ -14,6 +14,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 {
     public const string TransparencyRemovedWarning = "Transparency was removed because JPEG does not support an alpha channel. A white background was applied.";
     public const string SvgReplacementUnsupportedWarning = "SVG sources are input-only and cannot replace the original source. Raster output was kept in the normal output folder.";
+    public const string ExportFramesReplacementWarning = "Frame export never replaces the original source.";
 
     private readonly IFileFormatDetector _fileFormatDetector;
     private readonly IImageCodecCapabilityService _codecCapabilityService;
@@ -131,17 +132,46 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 
             var warnings = new List<string>(svgWarnings);
             var hasAlpha = false;
+            var animation = detected.Format is ImageFormat.Gif or ImageFormat.WebP
+                ? await InspectAnimationAsync(job.SourcePath, cancellationToken)
+                : new AnimationInfo { Width = sourceDimensions.Width, Height = sourceDimensions.Height };
+            job.IsAnimated = animation.IsAnimated;
+            job.FrameCount = animation.FrameCount;
+            job.FrameDelaysMilliseconds = animation.FrameDelaysMilliseconds;
+            job.LoopCount = animation.LoopCount;
+
+            var limits = job.Settings.AnimationLimits.Sanitize();
+            if (animation.FrameCount > limits.MaximumFrameCount)
+                return Fail("animation_frame_count_exceeds_limit", $"Animation has {animation.FrameCount} frames; the limit is {limits.MaximumFrameCount}.");
+            if ((long)animation.Width * animation.Height * animation.FrameCount > limits.MaximumTotalFramePixels)
+                return Fail("animation_total_pixels_exceeds_limit", "Animation exceeds the total decoded-pixel safety limit.");
+
+            var animationOutputSupported = outputFormat switch
+            {
+                ImageFormat.Gif => _codecCapabilityService.GetCapabilities().CanEncodeAnimatedGif,
+                ImageFormat.WebP => _codecCapabilityService.GetCapabilities().CanEncodeAnimatedWebP,
+                _ => false
+            };
+            var animationDecision = AnimationPolicyEvaluator.Evaluate(animation.IsAnimated, animation.FrameCount, job.Settings.AnimationPolicy, animationOutputSupported);
+            if (!animationDecision.IsAllowed)
+                return Fail(animationDecision.RejectionCode ?? "animation_policy_rejected", animationDecision.RejectionReason ?? "Animation policy rejected the conversion.");
+            if (animationDecision.Warning is not null) warnings.Add(animationDecision.Warning);
+            if (animationDecision.FrameExportRequired)
+                return await ExportFramesAsync(job, detected.Format, animation, sourceInfo.Length, progress, cancellationToken);
 
             tempPath = Path.Combine(Path.GetTempPath(), "ImageConverter", Guid.NewGuid().ToString("N") + outputFormat.GetExtension());
             Directory.CreateDirectory(Path.GetDirectoryName(tempPath)!);
 
             Report(progress, ConversionStatus.Decoding, "Decoding image.");
-            using (var loaded = await Task.Run(() => LoadSource(job.SourcePath, detected.Format, sourceDimensions), cancellationToken))
+            using (var loaded = await Task.Run(() => LoadSource(job.SourcePath, detected.Format, sourceDimensions, animation.IsAnimated), cancellationToken))
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
                 Report(progress, ConversionStatus.Transforming, "Applying transforms.");
-                using var oriented = loaded.Autorot();
+                using var orientedAll = loaded.Autorot();
+                using var oriented = animationDecision.AnimationLost
+                    ? orientedAll.Crop(0, 0, animation.Width, animation.Height)
+                    : orientedAll.Copy();
                 hasAlpha = HasAlphaChannel(oriented);
                 job.HasTransparency = hasAlpha;
 
@@ -159,7 +189,8 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 
             ReleaseNativeHandles();
             Report(progress, ConversionStatus.Verifying, "Verifying output.");
-            var verification = await VerifyAsync(tempPath, job.SourcePath, outputFormat, expectedDimensions, cancellationToken);
+            var verification = await VerifyAsync(tempPath, job.SourcePath, outputFormat, expectedDimensions, cancellationToken,
+                animationDecision.AnimationPreserved ? animation.FrameCount : 1);
             ReleaseNativeHandles();
             if (!verification.Success)
             {
@@ -205,6 +236,9 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                         SourceSizeBytes = sourceInfo.Length,
                         OutputSizeBytes = outputInfo.Length,
                         OutputVerified = true,
+                        IsAnimatedSource = animation.IsAnimated,
+                        WouldLoseAnimation = animationDecision.AnimationLost,
+                        AnimationPreserved = animationDecision.AnimationPreserved,
                         WouldLoseTransparency = WillDiscardTransparency(outputFormat, hasAlpha),
                         UnsafePath = !sameExtension || string.Equals(Path.GetFullPath(job.SourcePath), Path.GetFullPath(destinationPath), StringComparison.OrdinalIgnoreCase),
                         IsCancellationRequested = cancellationToken.IsCancellationRequested
@@ -301,6 +335,9 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 OutputWidth = expectedDimensions.Width,
                 OutputHeight = expectedDimensions.Height,
                 Warnings = warnings,
+                AnimationPreserved = animationDecision.AnimationPreserved,
+                AnimationDiscarded = animationDecision.AnimationLost,
+                SourceFrameCount = animation.FrameCount,
                 ReplacementRequested = replacementPolicy.ReplaceOriginal,
                 ReplacementPerformed = replacementPerformed,
                 ReplacementDecision = replacementDecision,
@@ -380,7 +417,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
             ? "Transparency was flattened for HEIC output because alpha support was not confirmed. A white background was applied."
             : TransparencyRemovedWarning;
 
-    private Image LoadSource(string path, ImageFormat sourceFormat, ImageDimensions svgDimensions)
+    private Image LoadSource(string path, ImageFormat sourceFormat, ImageDimensions svgDimensions, bool loadAllPages = false)
     {
         if (sourceFormat is ImageFormat.Heic or ImageFormat.Heif)
         {
@@ -389,7 +426,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 
         if (sourceFormat != ImageFormat.Svg)
         {
-            return Image.NewFromFile(path, access: Enums.Access.Random);
+            return Image.NewFromFile(path, access: Enums.Access.Random, kwargs: loadAllPages ? new VOption { ["n"] = -1 } : null);
         }
 
         return Image.NewFromFile(path, access: Enums.Access.Random)
@@ -408,13 +445,17 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 image.Pngsave(path, compression: settings.MetadataPolicy == MetadataPolicy.RemoveAll ? 9 : 6, interlace: false, keep: keep);
                 break;
             case ImageFormat.WebP:
-                image.Webpsave(path, q: settings.Quality, keep: keep, lossless: false);
+                image.Webpsave(path, q: settings.Quality, keep: keep, lossless: false,
+                    pageHeight: GetInt(image, "page-height", image.Height));
                 break;
             case ImageFormat.Tiff:
                 image.Tiffsave(path, compression: Enums.ForeignTiffCompression.Deflate, keep: keep);
                 break;
             case ImageFormat.Heic:
                 image.Heifsave(path, q: settings.Quality, keep: keep);
+                break;
+            case ImageFormat.Gif:
+                image.Gifsave(path, keep: keep);
                 break;
             default:
                 throw new NotSupportedException($"Unsupported output format: {format}.");
@@ -426,7 +467,8 @@ public sealed class NetVipsImageConversionService : IImageConversionService
         string sourcePath,
         ImageFormat expectedFormat,
         ImageDimensions expectedDimensions,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int expectedFrameCount = 1)
     {
         if (!File.Exists(path) || new FileInfo(path).Length <= 0)
         {
@@ -444,9 +486,16 @@ public sealed class NetVipsImageConversionService : IImageConversionService
             return (false, "Output dimensions are invalid.");
         }
 
-        if (output.Width != expectedDimensions.Width || output.Height != expectedDimensions.Height)
+        var verifiedHeight = GetInt(output, "page-height", output.Height);
+        if (output.Width != expectedDimensions.Width || verifiedHeight != expectedDimensions.Height)
         {
             return (false, "Output dimensions do not match expected resize result.");
+        }
+
+        var actualFrameCount = GetInt(output, "n-pages", 1);
+        if (actualFrameCount != expectedFrameCount)
+        {
+            return (false, $"Output frame count {actualFrameCount} does not match expected {expectedFrameCount}.");
         }
 
         var loader = output.Get("vips-loader")?.ToString() ?? string.Empty;
@@ -457,6 +506,7 @@ public sealed class NetVipsImageConversionService : IImageConversionService
             ImageFormat.WebP => loader.Contains("webp", StringComparison.OrdinalIgnoreCase),
             ImageFormat.Tiff => loader.Contains("tiff", StringComparison.OrdinalIgnoreCase),
             ImageFormat.Heic => loader.Contains("heif", StringComparison.OrdinalIgnoreCase) || loader.Contains("heic", StringComparison.OrdinalIgnoreCase),
+            ImageFormat.Gif => loader.Contains("gif", StringComparison.OrdinalIgnoreCase),
             _ => false
         };
 
@@ -465,6 +515,9 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 
     private static void Report(IProgress<ConversionProgress>? progress, ConversionStatus status, string message) =>
         progress?.Report(new ConversionProgress { Status = status, Message = message });
+
+    private static void Report(IProgress<ConversionProgress>? progress, ConversionStatus status, string message, int currentFrame, int totalFrames) =>
+        progress?.Report(new ConversionProgress { Status = status, Message = message, CurrentFrame = currentFrame, TotalFrames = totalFrames });
 
     private static void ReleaseNativeHandles()
     {
@@ -478,6 +531,68 @@ public sealed class NetVipsImageConversionService : IImageConversionService
         ErrorCode = code,
         ErrorMessage = message
     };
+
+    private static async Task<AnimationInfo> InspectAnimationAsync(string path, CancellationToken cancellationToken)
+    {
+        using var image = await Task.Run(() => Image.NewFromFile(path, access: Enums.Access.Sequential, kwargs: new VOption { ["n"] = -1 }), cancellationToken);
+        var pages = GetInt(image, "n-pages", 1);
+        var pageHeight = GetInt(image, "page-height", pages > 1 ? image.Height / pages : image.Height);
+        var delays = GetIntArray(image, "delay");
+        return new AnimationInfo { IsAnimated = pages > 1, FrameCount = pages, Width = image.Width, Height = pageHeight, LoopCount = GetInt(image, "loop", 0), FrameDelaysMilliseconds = delays, HasAlpha = image.HasAlpha() };
+    }
+
+    private async Task<ConversionResult> ExportFramesAsync(ConversionJob job, ImageFormat sourceFormat, AnimationInfo animation, long sourceBytes, IProgress<ConversionProgress>? progress, CancellationToken token)
+    {
+        var format = job.Settings.FrameExportFormat;
+        if (format is ImageFormat.Gif or ImageFormat.Unknown or ImageFormat.Svg or ImageFormat.Heif || !OutputFormatRules.IsSupportedOutputFormat(format, _codecCapabilityService.CanEncode(ImageFormat.Heic)))
+            return Fail("unsupported_frame_export_format", "The selected frame export format is not supported.");
+
+        var sourceDirectory = Path.GetDirectoryName(job.SourcePath)!;
+        var convertedDirectory = Path.Combine(sourceDirectory, "Converted");
+        Directory.CreateDirectory(convertedDirectory);
+        var baseDirectory = Path.Combine(convertedDirectory, Path.GetFileNameWithoutExtension(job.SourcePath) + "_converted_frames");
+        var finalDirectory = baseDirectory;
+        for (var suffix = 1; Directory.Exists(finalDirectory); suffix++) finalDirectory = baseDirectory + "_" + suffix;
+        var stagingDirectory = finalDirectory + ".tmp-" + Guid.NewGuid().ToString("N");
+        var outputs = new List<string>();
+        try
+        {
+            Directory.CreateDirectory(stagingDirectory);
+            using var pages = await Task.Run(() => LoadSource(job.SourcePath, sourceFormat, new ImageDimensions(animation.Width, animation.Height), true), token);
+            for (var index = 0; index < animation.FrameCount; index++)
+            {
+                token.ThrowIfCancellationRequested();
+                Report(progress, ConversionStatus.Encoding, $"Encoding frame {index + 1} of {animation.FrameCount}.", index + 1, animation.FrameCount);
+                using var frame = pages.Crop(0, index * animation.Height, animation.Width, animation.Height);
+                var expected = ResizeCalculator.Calculate(new ImageDimensions(animation.Width, animation.Height), job.Settings.Resize);
+                using var resized = ResizeIfNeeded(frame, new ImageDimensions(animation.Width, animation.Height), expected);
+                var hasAlpha = resized.HasAlpha();
+                using var encoded = FlattenForJpegIfNeeded(resized, format, hasAlpha);
+                var name = FramePathGenerator.CreateFrameFileName(job.SourcePath, index + 1, animation.FrameCount, format);
+                var staged = Path.Combine(stagingDirectory, name);
+                await Task.Run(() => Save(encoded, staged, format, job.Settings), token);
+                var verification = await VerifyAsync(staged, job.SourcePath, format, expected, token);
+                if (!verification.Success) return Fail("frame_verification_failure", $"Frame {index + 1} failed verification: {verification.ErrorMessage}");
+            }
+            Directory.Move(stagingDirectory, finalDirectory);
+            outputs.AddRange(Enumerable.Range(1, animation.FrameCount).Select(i => Path.Combine(finalDirectory, FramePathGenerator.CreateFrameFileName(job.SourcePath, i, animation.FrameCount, format))));
+            return new ConversionResult { Success = true, AnimationDiscarded = true, SourceFrameCount = animation.FrameCount, ExportedFramePaths = outputs, FrameExportDirectory = finalDirectory, Warnings = job.Settings.ReplacementPolicy.ReplaceOriginal ? [ExportFramesReplacementWarning] : [] };
+        }
+        finally
+        {
+            if (Directory.Exists(stagingDirectory)) Directory.Delete(stagingDirectory, true);
+        }
+    }
+
+    private static int GetInt(Image image, string name, int fallback)
+    {
+        try { return image.GetTypeOf(name) != 0 ? Convert.ToInt32(image.Get(name)) : fallback; } catch { return fallback; }
+    }
+
+    private static IReadOnlyList<int> GetIntArray(Image image, string name)
+    {
+        try { return image.Get(name) is int[] values ? values : []; } catch { return []; }
+    }
 
     private static string CreateReplacementMessage(ReplacementDecision decision) => decision switch
     {

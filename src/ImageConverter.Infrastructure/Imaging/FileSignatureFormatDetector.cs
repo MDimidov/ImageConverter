@@ -25,6 +25,7 @@ public sealed class FileSignatureFormatDetector : IFileFormatDetector
         [".jpg"] = ImageFormat.Jpeg,
         [".jpeg"] = ImageFormat.Jpeg,
         [".png"] = ImageFormat.Png,
+        [".gif"] = ImageFormat.Gif,
         [".webp"] = ImageFormat.WebP,
         [".tif"] = ImageFormat.Tiff,
         [".tiff"] = ImageFormat.Tiff,
@@ -96,6 +97,13 @@ public sealed class FileSignatureFormatDetector : IFileFormatDetector
             bytes[7] == 0x0A)
         {
             return ImageFormat.Png;
+        }
+
+        if (bytes.Length >= 6 &&
+            bytes[0] == (byte)'G' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'8' &&
+            ((bytes[4] == (byte)'7' && bytes[5] == (byte)'a') || (bytes[4] == (byte)'9' && bytes[5] == (byte)'a')))
+        {
+            return ImageFormat.Gif;
         }
 
         if (bytes.Length >= 12 &&

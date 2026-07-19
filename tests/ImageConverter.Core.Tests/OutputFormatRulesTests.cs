@@ -6,6 +6,13 @@ namespace ImageConverter.Core.Tests;
 public sealed class OutputFormatRulesTests
 {
     [Fact]
+    public void New_conversion_models_default_to_jpeg()
+    {
+        Assert.Equal(ImageFormat.Jpeg, new ImageConverter.Core.Models.ConversionSettings().OutputFormat);
+        Assert.Equal(ImageFormat.Jpeg, ImageConverter.Core.Models.AppSettings.Default.Conversion.DefaultOutputFormat);
+    }
+
+    [Fact]
     public void Supported_formats_are_recognized()
     {
         Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Jpeg));
@@ -15,7 +22,7 @@ public sealed class OutputFormatRulesTests
         Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Heic));
         Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Heif));
         Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Svg));
-        Assert.False(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Gif));
+        Assert.True(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Gif));
         Assert.False(OutputFormatRules.IsSupportedSourceFormat(ImageFormat.Unknown));
     }
 
@@ -53,7 +60,7 @@ public sealed class OutputFormatRulesTests
     [Fact]
     public void Unsupported_persisted_output_recovers_to_webp()
     {
-        Assert.Equal(ImageFormat.WebP, OutputFormatRules.ResolveUnsupportedOutputFormat(ImageFormat.Heic, heicEncodingAvailable: false));
+        Assert.Equal(ImageFormat.Jpeg, OutputFormatRules.ResolveUnsupportedOutputFormat(ImageFormat.Heic, heicEncodingAvailable: false));
         Assert.Equal(ImageFormat.Heic, OutputFormatRules.ResolveUnsupportedOutputFormat(ImageFormat.Heic, heicEncodingAvailable: true));
     }
 }

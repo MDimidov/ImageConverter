@@ -1,12 +1,13 @@
 # Supported Formats
 
-## Current Phase 4 Scope
+## Current Phase 5 Scope
 
 Supported input extensions:
 
 - `.jpg`
 - `.jpeg`
 - `.png`
+- `.gif`
 - `.webp`
 - `.tif`
 - `.tiff`
@@ -20,6 +21,7 @@ Supported output formats:
 - PNG
 - WebP
 - TIFF
+- GIF (static or animated only when runtime probing confirms the required encoder)
 - HEIC, only when runtime encoder probing succeeds
 
 The application detects the actual source format from file signatures where practical. A supported extension alone is not treated as proof that the file is valid.
@@ -66,4 +68,4 @@ SVG files are rasterized into pixels. Scripts, DTD/entities, event handlers, ext
 
 ## Out of Scope
 
-The current phase does not support RAW, GIF or animated output, target file size, SVG output, raster-to-vector conversion, cross-format source replacement, backup cleanup, cloud services, telemetry, or advanced metadata editor UI.
+The current phase does not support RAW, animated HEIC/AVIF, AVIF, target file size, SVG output, raster-to-vector conversion, cross-format source replacement, backup cleanup, cloud services, telemetry, or advanced metadata editor UI.

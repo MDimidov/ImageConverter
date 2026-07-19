@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ImageConverter.App.Services;
 using ImageConverter.Core.Enums;
+using ImageConverter.Core.Conversion;
 using ImageConverter.Core.Interfaces;
 using ImageConverter.Core.Models;
 using ImageConverter.Core.Presets;
@@ -45,7 +46,8 @@ public partial class MainWindowViewModel : ObservableObject
             ImageFormat.Jpeg,
             ImageFormat.Png,
             ImageFormat.WebP,
-            ImageFormat.Tiff
+            ImageFormat.Tiff,
+            ImageFormat.Gif
         ]);
         var capabilities = _codecCapabilityService.GetCapabilities();
         if (capabilities.CanEncodeHeic)
@@ -60,6 +62,8 @@ public partial class MainWindowViewModel : ObservableObject
             OutputMode.FormatPerFile,
             OutputMode.PreserveOriginalFormat
         ]);
+        AnimationPolicies = new ObservableCollection<AnimationPolicy>(Enum.GetValues<AnimationPolicy>());
+        FrameExportFormats = new ObservableCollection<ImageFormat>([ImageFormat.Png, ImageFormat.Jpeg, ImageFormat.WebP, ImageFormat.Tiff]);
     }
 
     public ObservableCollection<FileItemViewModel> Files { get; } = [];
@@ -69,6 +73,16 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<ImageFormat> OutputFormats { get; }
 
     public ObservableCollection<OutputMode> OutputModes { get; }
+
+    public ObservableCollection<AnimationPolicy> AnimationPolicies { get; }
+
+    public ObservableCollection<ImageFormat> FrameExportFormats { get; }
+
+    [ObservableProperty] private AnimationPolicy _selectedAnimationPolicy = AnimationPolicy.Reject;
+
+    [ObservableProperty] private ImageFormat _selectedFrameExportFormat = ImageFormat.Png;
+
+    [ObservableProperty] private bool _allowAnimationLoss;
 
     [ObservableProperty]
     private OutputMode _selectedOutputMode;
@@ -155,6 +169,13 @@ public partial class MainWindowViewModel : ObservableObject
 
     public double OverallProgress => Statistics.ProgressPercentage;
 
+    public string OverallProgressColor => Statistics.VisualState switch
+    {
+        BatchVisualState.Failed => "#D92D20",
+        BatchVisualState.PartiallyFailed => "#F5B700",
+        _ => "#16A34A"
+    };
+
     public Task InitializeAsync(AppSettings settings, CancellationToken cancellationToken)
     {
         SelectedOutputMode = settings.Conversion.DefaultOutputMode;
@@ -170,6 +191,9 @@ public partial class MainWindowViewModel : ObservableObject
         BackupFolderName = settings.Safety.BackupFolderName;
         PreserveTimestamps = settings.Safety.PreserveTimestamps;
         AllowTransparencyLoss = settings.Safety.AllowTransparencyLoss;
+        AllowAnimationLoss = settings.Safety.AllowAnimationLoss;
+        SelectedAnimationPolicy = settings.Animation.DefaultPolicy;
+        SelectedFrameExportFormat = settings.Animation.DefaultFrameExportFormat;
         SvgRasterWidth = settings.Svg.DefaultWidth;
         SvgRasterHeight = settings.Svg.DefaultHeight;
         SvgScale = double.IsFinite(settings.Svg.DefaultScale) && settings.Svg.DefaultScale > 0 ? settings.Svg.DefaultScale : 1.0;
@@ -291,7 +315,20 @@ public partial class MainWindowViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            OverallStatus = "Conversion cancelled.";
+            RunOnUiThread(() =>
+            {
+                foreach (var file in Files.Where(item =>
+                             OutputFormatRules.IsSupportedSourceFormat(item.SourceFormat) &&
+                             !BatchStatistics.IsTerminal(item.Job.Status)))
+                {
+                    file.Job.Status = ConversionStatus.Cancelled;
+                    file.Job.WarningOrError = "Cancelled.";
+                    file.RefreshResultProperties();
+                }
+
+                RefreshSummary();
+                OverallStatus = CreateDoneSummary();
+            });
         }
         finally
         {
@@ -316,12 +353,13 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void OpenOutputFolder(FileItemViewModel? file)
     {
-        if (file?.OutputPath is null)
+        if (file is null)
         {
             return;
         }
 
-        var folder = Path.GetDirectoryName(file.OutputPath);
+        var folder = file.FrameExportDirectory ??
+                     (file.OutputPath is null ? null : Path.GetDirectoryName(file.OutputPath));
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
         {
             return;
@@ -379,6 +417,8 @@ public partial class MainWindowViewModel : ObservableObject
             PresetName = SelectedPreset?.Name ?? "balanced",
             SvgRasterization = CreateSvgRasterizationSettings(),
             ReplacementPolicy = CreateReplacementPolicy()
+            ,AnimationPolicy = SelectedAnimationPolicy
+            ,FrameExportFormat = SelectedFrameExportFormat
         };
 
         try
@@ -436,6 +476,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(CancelledCount));
         OnPropertyChanged(nameof(SkippedCount));
         OnPropertyChanged(nameof(OverallProgress));
+        OnPropertyChanged(nameof(OverallProgressColor));
         RefreshCommands();
     }
 
@@ -460,10 +501,15 @@ public partial class MainWindowViewModel : ObservableObject
 
     private async Task ConvertFileAsync(FileItemViewModel file, CancellationToken cancellationToken)
     {
-        var progress = new Progress<ConversionProgress>(update =>
+        var progress = new ImmediateProgress<ConversionProgress>(update =>
         {
             RunOnUiThread(() =>
             {
+                if (!ConversionStatusRules.ShouldApplyProgress(file.Job.Status, update.Status))
+                {
+                    return;
+                }
+
                 file.Job.Status = update.Status;
                 file.RefreshResultProperties();
                 RefreshSummary();
@@ -498,6 +544,10 @@ public partial class MainWindowViewModel : ObservableObject
                     file.Job.BackupPath = result.BackupPath;
                     file.Job.ReplacementPerformed = result.ReplacementPerformed;
                     file.Job.ReplacementDecision = result.ReplacementDecision;
+                    file.Job.AnimationPreserved = result.AnimationPreserved;
+                    file.Job.AnimationDiscarded = result.AnimationDiscarded;
+                    file.Job.ExportedFramePaths = result.ExportedFramePaths;
+                    file.Job.FrameExportDirectory = result.FrameExportDirectory;
                     file.Job.WarningOrError = result.Warnings.Count == 0 ? null : string.Join("; ", result.Warnings);
                 }
                 else
@@ -549,6 +599,8 @@ public partial class MainWindowViewModel : ObservableObject
                 Resize = preset.Resize,
                 SvgRasterization = CreateSvgRasterizationSettings(),
                 ReplacementPolicy = CreateReplacementPolicy()
+                ,AnimationPolicy = SelectedAnimationPolicy
+                ,FrameExportFormat = SelectedFrameExportFormat
             };
 
             file.Job.OutputFormat = OutputFormatRules.ResolveOutputFormat(
@@ -557,6 +609,7 @@ public partial class MainWindowViewModel : ObservableObject
                 file.SourceFormat,
                 _codecCapabilityService.CanEncode(ImageFormat.Heic));
             file.Job.AssignedPreset = preset.DisplayName;
+            file.Job.AnimationPolicy = SelectedAnimationPolicy;
             file.RefreshResultProperties();
         }
     }
@@ -607,7 +660,8 @@ public partial class MainWindowViewModel : ObservableObject
         BackupMode = BackupMode.SiblingFolder,
         BackupFolderName = string.IsNullOrWhiteSpace(BackupFolderName) ? "Backup" : BackupFolderName,
         PreserveTimestamps = PreserveTimestamps,
-        AllowTransparencyLoss = AllowTransparencyLoss
+        AllowTransparencyLoss = AllowTransparencyLoss,
+        AllowAnimationLoss = AllowAnimationLoss
     };
 
     [RelayCommand]
@@ -696,5 +750,10 @@ public partial class MainWindowViewModel : ObservableObject
         _scanCancellationTokenSource.Cancel();
         _scanCancellationTokenSource.Dispose();
         _scanCancellationTokenSource = null;
+    }
+
+    private sealed class ImmediateProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
     }
 }

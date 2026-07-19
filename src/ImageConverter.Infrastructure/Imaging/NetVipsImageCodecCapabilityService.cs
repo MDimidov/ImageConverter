@@ -37,6 +37,10 @@ public sealed class NetVipsImageCodecCapabilityService : IImageCodecCapabilitySe
 
         var heicEncode = ProbeHeicSave(diagnostics, "HEIC encode");
         var svgRaster = ProbeLoad(CreateTinySvgProbe, diagnostics, "SVG rasterization");
+        var gifDecode = OperationAvailable("gifload");
+        var gifEncode = ProbeAnimatedSave(ImageFormat.Gif, diagnostics);
+        var webpDecode = OperationAvailable("webpload");
+        var webpEncode = ProbeAnimatedSave(ImageFormat.WebP, diagnostics);
         var loaderAvailable = OperationAvailable("heifload");
         var saverAvailable = OperationAvailable("heifsave");
         var nativePath = FindLoadedNativePath("libvips-42.dll");
@@ -61,6 +65,10 @@ public sealed class NetVipsImageCodecCapabilityService : IImageCodecCapabilitySe
             CanDecodeHeic = heicDecode,
             CanEncodeHeic = heicEncode,
             CanRasterizeSvg = svgRaster,
+            CanDecodeAnimatedGif = gifDecode,
+            CanEncodeAnimatedGif = gifEncode,
+            CanDecodeAnimatedWebP = webpDecode,
+            CanEncodeAnimatedWebP = webpEncode,
             LibVipsVersion = version,
             NativeLibraryPath = nativePath,
             HeifLoaderOperationAvailable = loaderAvailable,
@@ -71,14 +79,41 @@ public sealed class NetVipsImageCodecCapabilityService : IImageCodecCapabilitySe
         };
 
         _logger.LogInformation(
-            "libvips {LibVipsVersion}. Codec capabilities: HEIC decode {HeicDecode}, HEIC encode {HeicEncode}, SVG {SvgRaster}. Diagnostics: {Diagnostics}",
+            "libvips {LibVipsVersion}. Codec capabilities: HEIC decode {HeicDecode}, HEIC encode {HeicEncode}, SVG {SvgRaster}, animated GIF decode {GifDecode}, animated GIF encode {GifEncode}, animated WebP decode {WebPDecode}, animated WebP encode {WebPEncode}. Diagnostics: {Diagnostics}",
             version,
             heicDecode,
             heicEncode,
             svgRaster,
+            gifDecode,
+            gifEncode,
+            webpDecode,
+            webpEncode,
             string.Join("; ", diagnostics));
 
         return capabilities;
+    }
+
+    private bool ProbeAnimatedSave(ImageFormat format, List<string> diagnostics)
+    {
+        var extension = format == ImageFormat.Gif ? ".gif" : ".webp";
+        var path = Path.Combine(Path.GetTempPath(), "ImageConverter", "CodecProbe", Guid.NewGuid().ToString("N") + extension);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using var first = Image.Black(2, 2).NewFromImage([255.0, 0.0, 0.0, 255.0]);
+            using var second = Image.Black(2, 2).NewFromImage([0.0, 0.0, 255.0, 255.0]);
+            using var joined = Image.Arrayjoin([first, second], across: 1);
+            if (format == ImageFormat.Gif) joined.Gifsave(path, pageHeight: 2);
+            else joined.Webpsave(path, q: 80, pageHeight: 2);
+            using var reopened = Image.NewFromFile(path, access: Enums.Access.Sequential, kwargs: new VOption { ["n"] = -1 });
+            return Convert.ToInt32(reopened.Get("n-pages")) == 2;
+        }
+        catch (Exception exception)
+        {
+            diagnostics.Add($"Animated {format} encode unavailable: {exception.GetType().Name}");
+            return false;
+        }
+        finally { TryDelete(path); }
     }
 
     private bool ProbeHeicSave(List<string> diagnostics, string name)
