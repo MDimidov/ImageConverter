@@ -1,6 +1,6 @@
 # Safe Original File Replacement
 
-Phase 8 presets, batch rename, transforms and watermarking do not weaken replacement. Imported destructive settings still require explicit confirmation. For cross-format replacement, the verified smaller output is moved beside the source under a conflict-safe name, verified again, and only then is the old source deleted. Backup completes first when enabled. RAW sources are never renamed or replaced.
+Phase 8 presets, batch rename, transforms and watermarking do not weaken replacement. Imported destructive settings still require explicit confirmation. For cross-format replacement, the verified smaller output is moved beside the source under a conflict-safe name, verified again, and only then is the old source deleted. Backup completes first when enabled. The same verified cross-format workflow applies to SVG, NEF, and CR2 sources when replacement is explicitly enabled.
 
 Phase 3 adds optional original replacement for JPEG, PNG, WebP, and TIFF.
 

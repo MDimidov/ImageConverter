@@ -175,7 +175,7 @@
                     <Button Margin="0,0,14,8" Padding="10,3" Command="{Binding ResetSvgRasterizationCommand}" Content="Reset" />
                     <TextBlock Margin="0,2,0,8"
                                VerticalAlignment="Center"
-                               Text="SVG is rasterized into pixels; larger dimensions use more memory. External content and scripts are blocked. SVG cannot replace the original source." />
+                               Text="SVG is rasterized into pixels; larger dimensions use more memory. External content and scripts are blocked. A verified smaller raster output can replace the SVG source." />
                     <TextBlock Margin="0,2,0,8" VerticalAlignment="Center" Text="{Binding CodecDiagnostics}" />
                 </WrapPanel>
             </Grid>
@@ -186,7 +186,7 @@
                   Visibility="{Binding HasRawFiles, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Border Padding="12" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6">
                 <StackPanel>
-                    <TextBlock Text="Embedded Preview is fast and camera-rendered; Full Development uses full sensor data. RAW originals are never replaced." TextWrapping="Wrap" />
+                    <TextBlock Text="Embedded Preview is fast and camera-rendered; Full Development uses full sensor data. A verified smaller raster output can replace the RAW source when replacement is enabled." TextWrapping="Wrap" />
                     <WrapPanel Margin="0,8,0,0">
                         <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="Mode" />
                         <ComboBox Width="160" Margin="0,0,14,0" ItemsSource="{Binding RawProcessingModes}" SelectedItem="{Binding SelectedRawProcessingMode}" />

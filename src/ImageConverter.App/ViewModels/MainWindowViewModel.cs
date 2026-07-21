@@ -903,6 +903,7 @@ public partial class MainWindowViewModel : ObservableObject
             $"Replace only if smaller: {(ReplaceOnlyIfSmaller ? "Enabled" : "Disabled")}\n" +
             $"Minimum reduction: {MinimumReductionPercentage:0.##}%\n" +
             $"Allow transparency loss: {(AllowTransparencyLoss ? "Enabled" : "Disabled")}\n\n" +
+            "This applies to every recognized source format, including SVG, NEF, and CR2.\n" +
             "Original files will remain unchanged when any safety check fails.";
 
         if (!CreateBackup)

@@ -54,7 +54,7 @@ Name conflicts are automatically renamed with `_1`, `_2`, and so on. The applica
 
 ## Safe Replacement
 
-Same-extension replacement uses `File.Replace` for an atomic replacement of the existing path. Cross-format replacement is also supported for eligible non-RAW, non-SVG sources: the verified output is moved beside the source under a conflict-safe name, verified again, and only then is the old source deleted. Cross-format replacement is not atomic across both paths.
+Same-extension replacement uses `File.Replace` for an atomic replacement of the existing path. Cross-format replacement is supported for every recognized input format, including SVG, NEF, and CR2: the verified output is moved beside the source under a conflict-safe name, verified again, and only then is the old source deleted. Cross-format replacement is not atomic across both paths.
 
 When replacement is enabled, the application still encodes to a unique temporary path first, verifies the output, moves it to the normal `Converted` output path, evaluates the replacement policy, and optionally creates a verified backup. It then uses `File.Replace` for the same extension or the verified move/delete workflow described above for a different extension.
 
@@ -66,7 +66,7 @@ If any check fails, the original remains untouched and the valid converted outpu
 - pause remains unavailable;
 - RAW output and advanced metadata editing are not implemented; target-file-size mode is limited to static JPEG and WebP, plus capability-gated HEIC;
 - HEIC/HEIF decode is packaged through `Magick.NET-Q8-AnyCPU` 14.15.0; HEIC encode is unavailable because that legally distributable runtime does not include an HEVC encoder;
-- SVG metadata is not carried into raster outputs, and SVG originals are never replaced;
+- SVG metadata is not carried into raster outputs; replacement remains subject to verification and the configured size policy;
 - metadata support is limited to libvips encoder keep/remove behavior;
 - TIFF and WebP support depends on codecs included in the native libvips package.
 

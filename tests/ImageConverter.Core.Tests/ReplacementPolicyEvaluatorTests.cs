@@ -67,13 +67,13 @@ public sealed class ReplacementPolicyEvaluatorTests
     }
 
     [Fact]
-    public void Raw_source_is_rejected()
+    public void Raw_source_is_allowed_when_verified_and_smaller()
     {
         var result = _evaluator.Evaluate(
             new ReplacementPolicy { ReplaceOriginal = true },
             Context(100, 50, isRawSource: true));
 
-        Assert.Equal(ReplacementDecision.RejectedRawSource, result.Decision);
+        Assert.Equal(ReplacementDecision.Allowed, result.Decision);
     }
 
     [Fact]

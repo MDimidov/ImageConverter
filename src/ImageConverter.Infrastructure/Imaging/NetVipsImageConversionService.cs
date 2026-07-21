@@ -13,7 +13,6 @@ namespace ImageConverter.Infrastructure.Imaging;
 public sealed class NetVipsImageConversionService : IImageConversionService
 {
     public const string TransparencyRemovedWarning = "Transparency was removed because JPEG does not support an alpha channel. A white background was applied.";
-    public const string SvgReplacementUnsupportedWarning = "SVG sources are input-only and cannot replace the original source. Raster output was kept in the normal output folder.";
     public const string ExportFramesReplacementWarning = "Frame export never replaces the original source.";
 
     private readonly IFileFormatDetector _fileFormatDetector;
@@ -288,14 +287,6 @@ public sealed class NetVipsImageConversionService : IImageConversionService
 
             if (replacementPolicy.ReplaceOriginal)
             {
-                if (detected.Format == ImageFormat.Svg)
-                {
-                    replacementDecision = ReplacementDecision.RejectedUnsupportedSource;
-                    replacementMessage = SvgReplacementUnsupportedWarning;
-                    warnings.Add(SvgReplacementUnsupportedWarning);
-                }
-                else
-                {
                 Report(progress, ConversionStatus.EvaluatingReplacement, "Evaluating replacement policy.");
                 var evaluation = _replacementPolicyEvaluator.Evaluate(
                     replacementPolicy,
@@ -372,7 +363,6 @@ public sealed class NetVipsImageConversionService : IImageConversionService
                 if (!replacementPerformed && replacementDecision != ReplacementDecision.NotRequested)
                 {
                     warnings.Add(replacementMessage);
-                }
                 }
             }
 

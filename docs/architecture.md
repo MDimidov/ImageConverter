@@ -77,7 +77,7 @@ Infrastructure owns file-system side effects through `ISafeFileReplacementServic
 
 The App layer exposes safety controls and requires explicit confirmation before starting a replacement batch. ViewModels pass `ReplacementPolicy` through `ConversionSettings`; WPF code-behind does not contain replacement logic.
 
-Same-extension replacement uses Windows `File.Replace`. Cross-format replacement uses a separate, deliberately non-atomic workflow: move the verified output beside the source under a conflict-safe name, verify the moved file, check cancellation, and then delete the old source. RAW and SVG sources remain rejected.
+Same-extension replacement uses Windows `File.Replace`. Cross-format replacement uses a separate, deliberately non-atomic workflow: move the verified output beside the source under a conflict-safe name, verify the moved file, check cancellation, and then delete the old source. This workflow applies to every recognized source format, including RAW and SVG, when replacement is explicitly enabled.
 
 ## Phase 6 Camera RAW
 

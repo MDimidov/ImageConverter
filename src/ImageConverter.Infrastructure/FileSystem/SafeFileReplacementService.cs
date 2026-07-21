@@ -28,13 +28,6 @@ public sealed class SafeFileReplacementService : ISafeFileReplacementService
             var originalFullPath = NormalizePath(originalPath);
             var convertedFullPath = NormalizePath(convertedPath);
 
-            if (Path.GetExtension(originalFullPath) is var rawExtension &&
-                (rawExtension.Equals(".nef", StringComparison.OrdinalIgnoreCase) || rawExtension.Equals(".cr2", StringComparison.OrdinalIgnoreCase)))
-            {
-                _logger.LogWarning("RAW replacement rejected defensively for {OriginalPath}.", originalFullPath);
-                return Task.FromResult(Fail(originalFullPath, convertedFullPath, ReplacementDecision.RejectedRawSource, ReplacementFailureCode.RawSourceRejected, "RAW source files are never replaced."));
-            }
-
             if (string.Equals(originalFullPath, convertedFullPath, StringComparison.OrdinalIgnoreCase))
             {
                 return Task.FromResult(Fail(originalFullPath, convertedFullPath, ReplacementDecision.RejectedUnsafePath, ReplacementFailureCode.UnsafePath, "Original and converted paths are identical."));

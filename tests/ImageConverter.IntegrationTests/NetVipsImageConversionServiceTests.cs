@@ -218,6 +218,32 @@ public sealed class NetVipsImageConversionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Verified_smaller_svg_conversion_replaces_source()
+    {
+        RequireSvgRasterization();
+        var source = Path.Combine(_directory, "replace-diagram.svg");
+        await File.WriteAllTextAsync(
+            source,
+            $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"80\" height=\"40\"><!--{new string('x', 20_000)}--><rect width=\"80\" height=\"40\" fill=\"red\"/></svg>");
+        var job = CreateJob(source, ImageFormat.Svg, ImageFormat.WebP);
+        job.Settings.ReplacementPolicy = new ReplacementPolicy
+        {
+            ReplaceOriginal = true,
+            ReplaceOnlyIfSmaller = true,
+            CreateBackup = true
+        };
+
+        var result = await CreateReplacementService().ConvertAsync(job, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.True(result.ReplacementPerformed, result.ReplacementMessage);
+        Assert.False(File.Exists(source));
+        Assert.NotNull(result.OutputPath);
+        Assert.True(File.Exists(result.OutputPath));
+        Assert.Equal(".webp", Path.GetExtension(result.OutputPath));
+    }
+
+    [Fact]
     public async Task Svg_without_dimensions_uses_fallback_canvas()
     {
         RequireSvgRasterization();

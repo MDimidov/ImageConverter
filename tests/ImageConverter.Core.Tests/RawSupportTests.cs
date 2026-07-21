@@ -20,14 +20,14 @@ public sealed class RawSupportTests
     [Theory]
     [InlineData(ImageFormat.Nef)]
     [InlineData(ImageFormat.Cr2)]
-    public void Raw_replacement_is_rejected_even_without_raw_hint(ImageFormat format)
+    public void Raw_replacement_is_allowed_when_output_is_verified_and_smaller(ImageFormat format)
     {
         var result = new ReplacementPolicyEvaluator().Evaluate(new ReplacementPolicy { ReplaceOriginal = true }, new ReplacementEvaluationContext
         {
             SourceFormat = format, SourceSizeBytes = 100, OutputSizeBytes = 50, OutputVerified = true
         });
-        Assert.Equal(ReplacementDecision.RejectedRawSource, result.Decision);
-        Assert.Equal(ReplacementFailureCode.RawSourceRejected, result.FailureCode);
+        Assert.Equal(ReplacementDecision.Allowed, result.Decision);
+        Assert.Equal(ReplacementFailureCode.None, result.FailureCode);
     }
 
     [Fact]

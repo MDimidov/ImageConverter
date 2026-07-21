@@ -19,10 +19,10 @@ Outputs are JPEG, PNG, WebP, TIFF, and HEIC only when its independent runtime en
 
 ## Safety and limits
 
-RAW originals are never replaced, renamed, moved, or deleted. Core rejects replacement based on detected format even if a caller omits the `IsRawSource` hint; Infrastructure rejects `.nef` and `.cr2` defensively before backup or replacement. Converted output remains in `Converted` with normal conflict-safe naming.
+RAW originals are protected by default because replacement is disabled by default. When replacement is explicitly enabled and the verified raster output satisfies the configured size policy, NEF and CR2 use the normal cross-format workflow: the raster output is moved beside the source, verified again, and only then is the RAW source deleted. Enabling backups preserves the original RAW file in the configured backup folder first.
 
 Defaults are 1 GiB input, 30,000 x 30,000, 200 MP, one concurrent full-development job, 180-second process timeout, and 64 KiB captured output. Processes use `ArgumentList`, no shell, bounded redirected output, validated application-local paths, and process-tree termination on cancellation or timeout. Temporary RAW copies and intermediates are cleaned after success, failure, or cancellation.
 
 LibRaw camera support varies by model and compression variant. Full development targets sRGB. Maker notes and embedded RAW thumbnails are not copied blindly, GPS is not logged, and no end-to-end 16-bit preservation claim is made.
 
-Phase 7 target-size JPEG/WebP optimization runs after preview extraction or full development. RAW processing occurs once and trials reuse the prepared raster; RAW source replacement remains impossible.
+Phase 7 target-size JPEG/WebP optimization runs after preview extraction or full development. RAW processing occurs once and trials reuse the prepared raster; replacement is evaluated only after the final raster output is verified.

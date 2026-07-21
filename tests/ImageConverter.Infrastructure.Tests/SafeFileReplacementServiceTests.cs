@@ -111,6 +111,23 @@ public sealed class SafeFileReplacementServiceTests : IDisposable
         Assert.Equal("original", await File.ReadAllTextAsync(result.BackupPath!));
     }
 
+    [Theory]
+    [InlineData("photo.svg")]
+    [InlineData("photo.nef")]
+    [InlineData("photo.cr2")]
+    public async Task Input_only_source_formats_are_replaced_by_verified_cross_format_output(string sourceName)
+    {
+        var original = WriteFile(sourceName, "original-source-content");
+        var converted = WriteFile("converted.webp", "smaller-output");
+
+        var result = await _service.ReplaceAsync(original, converted, Policy(), CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.False(File.Exists(original));
+        Assert.NotNull(result.FinalPath);
+        Assert.Equal("smaller-output", await File.ReadAllTextAsync(result.FinalPath!));
+    }
+
     [Fact]
     public async Task Relative_backup_folder_resolves_under_source_directory()
     {
