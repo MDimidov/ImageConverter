@@ -38,7 +38,7 @@ Explicitly excluded: AVIF/JPEG XL, CLI, watch folders, duplicate detection, Expl
 - same-format/same-extension JPEG, PNG, WebP, and TIFF replacement uses verified output plus Windows `File.Replace`;
 - backups are copied to a sibling `Backup` folder with conflict-safe names and verified before replacement;
 - rejected replacement keeps the original untouched and retains the converted output in `Converted`;
-- cross-format replacement is rejected for this phase.
+- the later Phase 8 workflow adds verified, non-atomic cross-format replacement while retaining the Phase 3 atomic same-extension path.
 
 ## Completed: Phase 4 - HEIC and SVG
 
@@ -64,8 +64,8 @@ Explicitly excluded: AVIF/JPEG XL, CLI, watch folders, duplicate detection, Expl
 - explicit fallback, conservative limits, cancellation, diagnostics, and one-job full-development concurrency;
 - unconditional Core and Infrastructure RAW replacement rejection.
 
-## Recommended Next Task
+## Current release-validation task
 
-Phase 7 is implemented: explicit Fixed Quality/Target File Size modes, bounded JPEG/WebP quality search, optional proportional dimension reduction, structured results, cancellation, cleanup and strict Hard Limit behavior. HEIC remains capability-gated and unavailable in the current package.
+Phase 7 is implemented: explicit Fixed Quality/Target File Size modes, bounded JPEG/WebP quality search, optional proportional dimension reduction, structured results, cancellation, cleanup and strict Hard Limit behavior. HEIC remains capability-gated and unavailable in the current package. Phase 8 is also implemented as summarized above.
 
-Run the documented Phase 6/7 licensed real-camera and clean-machine manual matrices. Do not begin Phase 8.
+Run the documented Phase 6/7 licensed real-camera matrices and the Phase 8 clean-machine, portable, installer, safety, history, comparison, preset, rename, transform, watermark, animation, and optimization validation matrices before release.

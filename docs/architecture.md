@@ -70,14 +70,14 @@ Core owns replacement policy models, structured decisions, failure codes, and pu
 Infrastructure owns file-system side effects through `ISafeFileReplacementService`/`SafeFileReplacementService`:
 
 - path normalization and identical-path rejection;
-- same-extension enforcement for Phase 3;
+- atomic same-extension replacement and verified cross-extension move/delete replacement;
 - backup creation and size verification;
 - cancellation check immediately before replacement;
 - Windows `File.Replace` as the primary replacement operation.
 
 The App layer exposes safety controls and requires explicit confirmation before starting a replacement batch. ViewModels pass `ReplacementPolicy` through `ConversionSettings`; WPF code-behind does not contain replacement logic.
 
-Cross-format replacement is intentionally rejected in this phase because the current safe operation replaces the existing source path atomically and does not provide a tested transaction that changes the final extension while removing the old source.
+Same-extension replacement uses Windows `File.Replace`. Cross-format replacement uses a separate, deliberately non-atomic workflow: move the verified output beside the source under a conflict-safe name, verify the moved file, check cancellation, and then delete the old source. RAW and SVG sources remain rejected.
 
 ## Phase 6 Camera RAW
 

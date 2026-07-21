@@ -66,7 +66,7 @@ JPEG does not support transparency. When a transparent source is converted to JP
 
 TIFF, WebP, and SVG use packaged libvips. HEIC/HEIF input uses the packaged Magick.NET decoder before entering the same NetVips transform/output pipeline. Missing decoder or encoder support is reported as a per-file failure instead of modifying the source file.
 
-The Add Files picker advertises exactly `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`, `.tiff`, `.svg`, `.heic`, and `.heif`. HEIC/HEIF remains selectable even if a future packaged runtime fails capability probing, so the queue can show an accurate codec-unavailable status.
+The Add Files picker advertises exactly `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`, `.tif`, `.tiff`, `.svg`, `.heic`, `.heif`, `.nef`, and `.cr2`. HEIC/HEIF and RAW files remain selectable even if a packaged backend fails capability probing, so the queue can show an accurate codec-unavailable status.
 
 SVG files are rasterized into pixels. Scripts, DTD/entities, event handlers, external images, external stylesheets/fonts, remote URLs, and `file://` references are blocked before rasterization. SVG metadata is not copied into output files.
 
@@ -74,4 +74,4 @@ NEF and CR2 are input-only and require a normal raster output. See `raw-support.
 
 ## Out of Scope
 
-Target-size mode supports static JPEG and WebP. HEIC is capability-gated but unavailable in the packaged runtime. PNG, TIFF, GIF and animated outputs return a structured incompatibility. The current phase does not support RAW output, RAW formats other than NEF/CR2, animated target optimization, AVIF, SVG output, raster-to-vector conversion, cross-format source replacement, backup cleanup, cloud services, telemetry, or advanced metadata editor UI.
+Target-size mode supports static JPEG and WebP. HEIC is capability-gated but unavailable in the packaged runtime. PNG, TIFF, GIF and animated outputs return a structured incompatibility. The current phase does not support RAW output, RAW formats other than NEF/CR2, animated target optimization, AVIF, SVG output, raster-to-vector conversion, atomic cross-format source replacement, backup cleanup, cloud services, telemetry, or advanced metadata editor UI. Verified cross-format replacement is supported, but it uses move, re-verification, and source deletion rather than one atomic file-system operation.

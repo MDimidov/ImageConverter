@@ -17,6 +17,7 @@ Supported:
 - same-format/same-extension WebP replacement;
 - same-format/same-extension TIFF replacement.
 - same-format/same-extension HEIC replacement only when HEIC decode and encode support are both available and every existing verification, backup, and policy check passes.
+- verified cross-format replacement for otherwise eligible raster sources; the final file uses the original base name and the new extension, with a numeric suffix on conflict.
 
 Animation rules:
 
@@ -28,8 +29,8 @@ Rejected in this phase:
 
 - RAW files;
 - SVG;
-- HEIF-to-HEIC or HEIC-to-HEIF replacement;
-- GIF or animated inputs;
+- any replacement whose requested output format is unavailable (including HEIF output);
+- animated output combinations that cannot preserve and verify all frames, or first-frame replacement without explicit animation-loss approval;
 - unsupported formats;
 - transparent input converted to JPEG unless transparency loss is explicitly allowed;
 - any output that cannot be verified.
@@ -46,8 +47,8 @@ Rejected in this phase:
 8. If rejected, retain the converted output and leave the original untouched.
 9. If accepted and backups are enabled, copy the source to a backup path and verify backup size.
 10. Check cancellation immediately before replacement.
-11. Use Windows `File.Replace(converted, original, null, ignoreMetadataErrors: true)`.
-12. Verify the final source path exists and is non-empty.
+11. For the same extension, use Windows `File.Replace(converted, original, null, ignoreMetadataErrors: true)`. For a different extension, move the output beside the source under a conflict-safe name, verify its size, check cancellation again, and delete the old source.
+12. Verify the final path exists and is non-empty.
 13. Restore timestamps when configured.
 
 ## Backup Behavior
@@ -73,9 +74,9 @@ Backups are not automatically deleted in Phase 3.
 
 ## Atomicity and Limitations
 
-The replacement service uses Windows `File.Replace`, which is the primary safe same-volume operation available through .NET for replacing an existing file path. It avoids delete-then-move as the primary algorithm.
+For the same extension, the replacement service uses Windows `File.Replace`, which is the primary safe same-volume operation available through .NET for replacing an existing file path. It avoids delete-then-move as the primary algorithm.
 
-Phase 3 does not claim cross-platform replacement guarantees. Cross-extension replacement is rejected because changing the final extension and removing the old source cannot be guaranteed with the same tested atomic operation in the current workflow.
+The current implementation does not claim cross-platform replacement guarantees. Cross-extension replacement cannot be atomic across the old and new paths; it therefore verifies the moved output before deleting the old source. A failure after the move can leave both files present, which is safer than deleting an unverified source.
 
 If backup creation, verification, cancellation, path validation, output verification, or replacement fails, the original source file is preserved.
 

@@ -1,15 +1,15 @@
 # Image Converter
 
-Phase 7 adds bounded target-file-size optimization for static JPEG and WebP with Best Effort/Hard Limit policies and explicit optional dimension reduction. See [Advanced optimization](docs/advanced-optimization.md).
+Phase 8 includes bounded target-file-size optimization for static JPEG and WebP with Best Effort/Hard Limit policies and explicit optional dimension reduction. See [Advanced optimization](docs/advanced-optimization.md).
 
 Windows desktop batch image converter built with C#, .NET 10, WPF, MVVM, dependency injection, Serilog, xUnit, and NetVips.
 
 ## Current Status
 
-This repository implements Phases 1 through 7, including standard raster conversion, safe replacement, HEIC/SVG, animation, NEF/CR2 RAW support, and advanced optimization:
+This repository implements Phases 1 through 8, including standard raster conversion, safe replacement, HEIC/SVG, animation, NEF/CR2 RAW support, advanced optimization, presets, history, comparison, batch rename, transforms, watermarking, and Windows packaging:
 
 - layered solution structure across App, Core, Infrastructure, and tests;
-- signature-based source format detection for JPEG, PNG, WebP, and TIFF;
+- signature-based source format detection for JPEG, PNG, GIF, WebP, TIFF, HEIC/HEIF, SVG, NEF, and CR2;
 - file import, folder import, drag and drop, duplicate prevention, and asynchronous inspection;
 - real NetVips conversion between JPEG, PNG, WebP, and TIFF;
 - one-format-for-all, per-file format, and preserve-original-format modes;
@@ -33,11 +33,11 @@ Original source files are never modified unless replacement is explicitly enable
 
 ## Supported Formats
 
-Input: `.jpg`, `.jpeg`, `.png`, `.webp`, `.tif`, `.tiff`, `.heic`, `.heif`, `.svg`, `.nef`, `.cr2`.
+Input: `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`, `.tif`, `.tiff`, `.heic`, `.heif`, `.svg`, `.nef`, `.cr2`.
 
-Output: JPEG, PNG, WebP, TIFF, and HEIC only when runtime encoder probing succeeds. SVG is input-only.
+Output: JPEG, PNG, WebP, TIFF, GIF when the required static or animated encoder probe succeeds, and HEIC only when runtime encoder probing succeeds. SVG, HEIF, NEF, and CR2 are input-only.
 
-The Add Files dialog lists supported images, standard raster images, HEIC/HEIF images, SVG images, and all files. Actual source format is detected from file content where practical. HEIC input does not require Windows Store extensions or globally installed codecs.
+The Add Files dialog lists supported images, standard raster images, HEIC/HEIF images, SVG images, camera RAW images, and all files. Actual source format is detected from file content where practical. HEIC input does not require Windows Store extensions or globally installed codecs.
 
 ## Output Behavior
 
@@ -54,9 +54,9 @@ Name conflicts are automatically renamed with `_1`, `_2`, and so on. The applica
 
 ## Safe Replacement
 
-Replacement applies only to same-format/same-extension JPEG, PNG, WebP, and TIFF outputs in this phase. Cross-format replacement is rejected and the converted file remains in `Converted`.
+Same-extension replacement uses `File.Replace` for an atomic replacement of the existing path. Cross-format replacement is also supported for eligible non-RAW, non-SVG sources: the verified output is moved beside the source under a conflict-safe name, verified again, and only then is the old source deleted. Cross-format replacement is not atomic across both paths.
 
-When replacement is enabled, the application still encodes to a unique temporary path first, verifies the output, moves it to the normal `Converted` output path, evaluates the replacement policy, optionally creates a verified backup in a sibling `Backup` folder, then uses `File.Replace` to atomically replace the original on Windows.
+When replacement is enabled, the application still encodes to a unique temporary path first, verifies the output, moves it to the normal `Converted` output path, evaluates the replacement policy, and optionally creates a verified backup. It then uses `File.Replace` for the same extension or the verified move/delete workflow described above for a different extension.
 
 If any check fails, the original remains untouched and the valid converted output is retained.
 
@@ -64,7 +64,7 @@ If any check fails, the original remains untouched and the valid converted outpu
 
 - thumbnail generation is still a placeholder integration point;
 - pause remains unavailable;
-- cross-format original replacement, RAW output, target file size, and advanced metadata editing are not implemented;
+- RAW output and advanced metadata editing are not implemented; target-file-size mode is limited to static JPEG and WebP, plus capability-gated HEIC;
 - HEIC/HEIF decode is packaged through `Magick.NET-Q8-AnyCPU` 14.15.0; HEIC encode is unavailable because that legally distributable runtime does not include an HEVC encoder;
 - SVG metadata is not carried into raster outputs, and SVG originals are never replaced;
 - metadata support is limited to libvips encoder keep/remove behavior;
@@ -77,7 +77,7 @@ Run the standard toolchain from the solution root:
 - `dotnet restore ImageConverter.sln`
 - `dotnet build ImageConverter.sln`
 - `dotnet test ImageConverter.sln`
-# Phase 8 productization
+## Phase 8 productization
 
 Image Converter now includes user presets with safe JSON import/export, local bounded conversion history, bounded before/after previews, deterministic output-only batch rename, rotation/crop, optional text/PNG watermarking, a self-contained portable Windows x64 build and an Inno Setup per-user installer definition. See `docs/manual-phase8-tests.md` for release validation.
 

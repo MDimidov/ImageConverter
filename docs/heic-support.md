@@ -26,7 +26,7 @@ Capability diagnostics include the resolved libvips path, libvips HEIF loader/sa
 
 HEIC output uses the selected preset quality. Alpha is flattened to white unless alpha-capable HEIC encoding is explicitly confirmed in a future implementation, and a warning is returned.
 
-Safe replacement remains same-format only. HEIC-to-HEIC replacement is dormant until a packaged encoder passes probing and all existing verification, size, backup, transparency, and path checks pass. HEIF replacement is rejected.
+HEIC-to-HEIC replacement is dormant until a packaged encoder passes probing and all existing verification, size, backup, transparency, and path checks pass. With such an encoder, eligible HEIF-to-HEIC and other cross-format replacements follow the verified non-atomic cross-format workflow; HEIF output remains unsupported.
 
 The committed capability asset is `rainbow-451x461.heic` from the LGPL-licensed `strukturag/libheif` test suite (SHA-256 `4B2CE727F093944975F143BA2B39C4C64511B766D94552F8D51A755916E7F983`). Magick.NET/ImageMagick and libheif are distributed under their respective open-source licenses; HEVC patent obligations remain a deployment-specific legal consideration.
 
