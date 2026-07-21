@@ -1,5 +1,7 @@
 # Image Converter
 
+> **AI-created project:** This entire application was created exclusively through prompts, with all source code written by AI.
+
 Phase 8 includes bounded target-file-size optimization for static JPEG and WebP with Best Effort/Hard Limit policies and explicit optional dimension reduction. See [Advanced optimization](docs/advanced-optimization.md).
 
 Windows desktop batch image converter built with C#, .NET 10, WPF, MVVM, dependency injection, Serilog, xUnit, and NetVips.
