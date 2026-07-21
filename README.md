@@ -81,6 +81,6 @@ Run the standard toolchain from the solution root:
 - `dotnet test ImageConverter.sln`
 ## Phase 8 productization
 
-Image Converter now includes user presets with safe JSON import/export, local bounded conversion history, bounded before/after previews, deterministic output-only batch rename, rotation/crop, optional text/PNG watermarking, a self-contained portable Windows x64 build and an Inno Setup per-user installer definition. See `docs/manual-phase8-tests.md` for release validation.
+Image Converter now includes user presets with safe JSON import/export, local bounded conversion history, bounded before/after previews, deterministic output-only batch rename, rotation/crop, optional text/PNG watermarking, a standalone Windows x64 executable, a portable folder build, and an Inno Setup per-user installer definition. See `docs/manual-phase8-tests.md` for release validation.
 
-Build portable output with `scripts/publish-portable.ps1`; build the installer with `scripts/build-installer.ps1` when Inno Setup 6 is installed. No telemetry, cloud processing, automatic updates, context-menu integration or source renaming is performed.
+Build the single-file application with `scripts/publish-single-file.ps1`. The result is `artifacts/releases/ImageConverter-win-x64-single-file/ImageConverter.exe`; copy that one file to another Windows x64 computer and run it without installing .NET. GitHub Actions also publishes it as the `ImageConverter-win-x64-standalone` artifact. Build portable folder output with `scripts/publish-portable.ps1`; build the installer with `scripts/build-installer.ps1` when Inno Setup 6 is installed. No telemetry, cloud processing, automatic updates, context-menu integration or source renaming is performed.
