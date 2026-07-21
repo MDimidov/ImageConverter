@@ -2,6 +2,10 @@
 
 > **AI-created project:** This entire application was created exclusively through prompts, with all source code written by AI.
 
+## Download
+
+Download the latest standalone Windows x64 release from the [Latest Release page](https://github.com/MDimidov/ImageConverter/releases/latest), or use the [direct ImageConverter.exe download](https://github.com/MDimidov/ImageConverter/releases/latest/download/ImageConverter.exe). The application is self-contained and does not require a separate .NET installation.
+
 Phase 8 includes bounded target-file-size optimization for static JPEG and WebP with Best Effort/Hard Limit policies and explicit optional dimension reduction. See [Advanced optimization](docs/advanced-optimization.md).
 
 Windows desktop batch image converter built with C#, .NET 10, WPF, MVVM, dependency injection, Serilog, xUnit, and NetVips.
