@@ -1,4 +1,3 @@
-using FluentAssertions;
 using ImageConverter.Infrastructure.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -25,8 +24,10 @@ public sealed class JsonSettingsServiceTests : IDisposable
 
         var result = await service.LoadAsync(CancellationToken.None);
 
-        result.Conversion.DefaultPreset.Should().Be("Balanced");
-        result.Conversion.DefaultOutputFormat.Should().Be(ImageConverter.Core.Enums.ImageFormat.WebP);
+        Assert.Equal("Small File", result.Conversion.DefaultPreset);
+        Assert.Equal(ImageConverter.Core.Enums.AnimationPolicy.KeepAnimation, result.Animation.DefaultPolicy);
+        Assert.Equal(ImageConverter.Core.Enums.ImageFormat.WebP, result.Animation.DefaultFrameExportFormat);
+        Assert.Equal(ImageConverter.Core.Enums.ImageFormat.WebP, result.Conversion.DefaultOutputFormat);
     }
 
     public void Dispose()

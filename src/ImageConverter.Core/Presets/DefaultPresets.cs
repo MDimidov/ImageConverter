@@ -9,6 +9,7 @@ public static class DefaultPresets
     [
         new ConversionPreset
         {
+            Id = Guid.Parse("edb78475-a5f6-44bf-9ead-3b5447fa0101"), IsBuiltIn = true,
             Name = "maximum-quality",
             DisplayName = "Maximum Quality",
             Quality = 92,
@@ -17,6 +18,7 @@ public static class DefaultPresets
         },
         new ConversionPreset
         {
+            Id = Guid.Parse("edb78475-a5f6-44bf-9ead-3b5447fa0102"), IsBuiltIn = true,
             Name = "balanced",
             DisplayName = "Balanced",
             Quality = 85,
@@ -29,6 +31,7 @@ public static class DefaultPresets
         },
         new ConversionPreset
         {
+            Id = Guid.Parse("edb78475-a5f6-44bf-9ead-3b5447fa0103"), IsBuiltIn = true,
             Name = "small-file",
             DisplayName = "Small File",
             Quality = 76,

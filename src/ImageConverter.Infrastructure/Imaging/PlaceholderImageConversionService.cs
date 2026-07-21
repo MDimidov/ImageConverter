@@ -5,7 +5,10 @@ namespace ImageConverter.Infrastructure.Imaging;
 
 public sealed class PlaceholderImageConversionService : IImageConversionService
 {
-    public Task<ConversionResult> ConvertAsync(ConversionJob job, CancellationToken cancellationToken)
+    public Task<ConversionResult> ConvertAsync(
+        ConversionJob job,
+        IProgress<ConversionProgress>? progress,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(ConversionResult.NotImplemented());

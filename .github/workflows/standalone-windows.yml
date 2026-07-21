@@ -1,0 +1,52 @@
+name: Standalone Windows executable
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test ImageConverter.sln --configuration Release
+
+      - name: Build standalone executable
+        shell: pwsh
+        run: ./scripts/publish-single-file.ps1
+
+      - name: Upload ImageConverter.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: ImageConverter-win-x64-standalone
+          path: artifacts/releases/ImageConverter-win-x64-single-file/ImageConverter.exe
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            "artifacts/releases/ImageConverter-win-x64-single-file/ImageConverter.exe#ImageConverter.exe" `
+            --repo "${{ github.repository }}" `
+            --title "Image Converter ${{ github.ref_name }}" `
+            --generate-notes `
+            --notes "Standalone portable build for 64-bit Windows. Download ImageConverter.exe and run it directly; no separate .NET installation is required."

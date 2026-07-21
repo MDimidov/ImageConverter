@@ -10,7 +10,7 @@ public sealed class FileDialogService : IFileDialogService
         {
             CheckFileExists = true,
             Multiselect = true,
-            Filter = "Image files|*.jpg;*.jpeg;*.png;*.webp;*.tif;*.tiff;*.gif|All files|*.*"
+            Filter = FileDialogFilterBuilder.Build()
         };
 
         return dialog.ShowDialog() == true ? dialog.FileNames : [];
@@ -24,5 +24,23 @@ public sealed class FileDialogService : IFileDialogService
         };
 
         return dialog.ShowDialog() == true ? dialog.FolderName : null;
+    }
+
+    public string? PickJsonFile()
+    {
+        var dialog = new OpenFileDialog { CheckFileExists = true, Multiselect = false, Filter = "Image Converter presets (*.json)|*.json" };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    public string? SaveJsonFile(string suggestedName)
+    {
+        var dialog = new SaveFileDialog { FileName = suggestedName, DefaultExt = ".json", Filter = "JSON (*.json)|*.json" };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    public string? SaveCsvFile(string suggestedName)
+    {
+        var dialog = new SaveFileDialog { FileName = suggestedName, DefaultExt = ".csv", Filter = "CSV (*.csv)|*.csv" };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 }
