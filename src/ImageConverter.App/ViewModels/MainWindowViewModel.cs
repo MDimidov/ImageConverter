@@ -1,5 +1,7 @@
 using System.IO;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -9,6 +11,7 @@ using ImageConverter.Core.Conversion;
 using ImageConverter.Core.Interfaces;
 using ImageConverter.Core.Models;
 using ImageConverter.Core.Presets;
+using ImageConverter.Core.Selection;
 using ImageConverter.Core.Validation;
 using Microsoft.Extensions.Logging;
 
@@ -52,6 +55,8 @@ public partial class MainWindowViewModel : ObservableObject
         _historyStore = historyStore;
         _comparisonPreviewService = comparisonPreviewService;
         _logger = logger;
+
+        Files.CollectionChanged += OnFilesCollectionChanged;
 
         Presets = new ObservableCollection<ConversionPreset>(DefaultPresets.All);
         OutputFormats = new ObservableCollection<ImageFormat>(
@@ -226,6 +231,28 @@ public partial class MainWindowViewModel : ObservableObject
 
     public int SelectedCount => Files.Count(file => file.IsSelected);
 
+    public bool? IsAllSelected
+    {
+        get
+        {
+            if (Files.Count == 0 || Files.All(file => !file.IsSelected))
+            {
+                return false;
+            }
+
+            return Files.All(file => file.IsSelected) ? true : null;
+        }
+        set
+        {
+            if (value is null)
+            {
+                return;
+            }
+
+            SelectionOperations.SetAll(Files, static (file, selected) => file.IsSelected = selected, value.Value);
+        }
+    }
+
     public int CompletedCount => Statistics.Completed;
 
     public int CompletedWithWarningsCount => Statistics.CompletedWithWarnings;
@@ -354,12 +381,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRemoveSelected))]
     private void RemoveSelected()
     {
-        var selected = Files.Where(file => file.IsSelected).ToList();
-        foreach (var item in selected)
-        {
-            Files.Remove(item);
-            _queueManager.Remove(item.Job.Id);
-        }
+        SelectionOperations.RemoveSelected(Files, static file => file.IsSelected, item => _queueManager.Remove(item.Job.Id));
 
         RefreshSummary();
     }
@@ -577,6 +599,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ReadyCount));
         OnPropertyChanged(nameof(UnsupportedCount));
         OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(IsAllSelected));
         OnPropertyChanged(nameof(CompletedCount));
         OnPropertyChanged(nameof(CompletedWithWarningsCount));
         OnPropertyChanged(nameof(FailedCount));
@@ -589,6 +612,37 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSvgFiles));
         OnPropertyChanged(nameof(HasAnimatedFiles));
         RefreshCommands();
+    }
+
+    private void OnFilesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        if (args.OldItems is not null)
+        {
+            foreach (FileItemViewModel item in args.OldItems)
+            {
+                item.PropertyChanged -= OnFilePropertyChanged;
+            }
+        }
+
+        if (args.NewItems is not null)
+        {
+            foreach (FileItemViewModel item in args.NewItems)
+            {
+                item.PropertyChanged += OnFilePropertyChanged;
+            }
+        }
+
+        RefreshSummary();
+    }
+
+    private void OnFilePropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(FileItemViewModel.IsSelected))
+        {
+            OnPropertyChanged(nameof(SelectedCount));
+            OnPropertyChanged(nameof(IsAllSelected));
+            RefreshCommands();
+        }
     }
 
     partial void OnSelectedOutputFormatChanged(ImageFormat value)

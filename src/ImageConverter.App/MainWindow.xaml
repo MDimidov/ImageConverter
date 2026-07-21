@@ -213,14 +213,26 @@
                 CornerRadius="8"
                 behaviors:FileDropBehavior.DropCommand="{Binding HandleDropCommand}">
             <DataGrid ItemsSource="{Binding Files}"
+                      behaviors:DataGridSelectionBehavior.IsEnabled="True"
                       MinHeight="280"
                       MaxHeight="480"
                       AutoGenerateColumns="False"
                       CanUserAddRows="False"
                       IsReadOnly="False"
-                      SelectionMode="Extended">
+                      SelectionMode="Extended"
+                      SelectionUnit="FullRow">
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow">
+                        <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                    </Style>
+                </DataGrid.RowStyle>
                 <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Binding="{Binding IsSelected, Mode=TwoWay}" Header="Select" Width="70" />
+                    <DataGridCheckBoxColumn Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="70">
+                        <DataGridCheckBoxColumn.Header>
+                            <CheckBox Content="Select"
+                                      IsChecked="{Binding DataContext.IsAllSelected, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=TwoWay}" />
+                        </DataGridCheckBoxColumn.Header>
+                    </DataGridCheckBoxColumn>
                     <DataGridTextColumn Binding="{Binding FileName}" Header="File Name" Width="160" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding FullPath}" Header="Full Path" Width="170" IsReadOnly="True" />
                     <DataGridTextColumn Binding="{Binding SourceFormat}" Header="Source Format" Width="110" IsReadOnly="True" />
